@@ -19,7 +19,7 @@ jobs:
         dotnet-version: '8.0.x'
 
     - name: Publish WPF App (Self-Contained)
-      run: dotnet publish NLauncher/NLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      run: dotnet publish NLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
 
     - name: Install Inno Setup
       run: choco install innosetup -y
