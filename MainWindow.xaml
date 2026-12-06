@@ -1,7 +1,7 @@
 <Window x:Class="NLauncher.MainWindow"
         xmlns="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"
         xmlns:x="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw="
-        Title="NLauncher" Height="520" Width="820"
+        Title="NLauncher" Height="530" Width="860"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize">
 
@@ -13,13 +13,13 @@
                 <RowDefinition Height="85"/>
             </Grid.RowDefinitions>
 
-            <!-- Верхняя панель (перетаскивание + кнопки управления) -->
+            <!-- Верхняя панель -->
             <Border Grid.Row="0" Background="{StaticResource CardDark}" CornerRadius="16,16,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid Margin="18,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse Width="10" Height="10" Fill="{StaticResource AccentCyan}" Margin="0,0,10,0"/>
                         <TextBlock Text="NLauncher" Foreground="{StaticResource TextMain}" FontWeight="Bold" FontSize="15"/>
-                        <TextBlock Text="v1.0 • 1.20.x — 26.x" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="10,2,0,0"/>
+                        <TextBlock Text="v1.1 • 1.20.x — 26.x" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="10,2,0,0"/>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -29,10 +29,10 @@
                 </Grid>
             </Border>
 
-            <!-- Основная рабочая зона (2 колонки: Настройки запуска и Менеджер модов) -->
+            <!-- Основная рабочая зона -->
             <Grid Grid.Row="1" Margin="20">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.1*"/>
+                    <ColumnDefinition Width="1.15*"/>
                     <ColumnDefinition Width="20"/>
                     <ColumnDefinition Width="1*"/>
                 </Grid.ColumnDefinitions>
@@ -46,7 +46,7 @@
                         <TextBox x:Name="UsernameBox" Text="Player" MaxLength="16" Margin="0,0,0,14"/>
 
                         <TextBlock Text="Версия игры (1.20.x — 26.x)" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="VersionCombo" Height="36" Margin="0,0,0,12" FontSize="13"/>
+                        <ComboBox x:Name="VersionCombo" Height="36" Margin="0,0,0,14" FontSize="13" Background="#0D1117" Foreground="#111111" Padding="8,6"/>
 
                         <CheckBox x:Name="FabricCheck" IsChecked="True" Content="Установить и запустить с Fabric (для модов)" Foreground="{StaticResource TextMain}" FontSize="13" Margin="0,0,0,18"/>
 
@@ -69,7 +69,6 @@
 
                         <TextBlock Grid.Row="0" Text="МЕНЕДЖЕР МОДОВ" Foreground="{StaticResource AccentCyan}" FontWeight="Bold" FontSize="11" Margin="0,0,0,12"/>
 
-                        <!-- Кнопки добавления модов -->
                         <Grid Grid.Row="1" Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -80,12 +79,11 @@
                             <Button Grid.Column="2" Content="📁 Папка" Style="{StaticResource SecondaryButtonStyle}" Click="OpenModsFolder_Click"/>
                         </Grid>
 
-                        <!-- Список установленных модов -->
                         <Border Grid.Row="2" Background="#0D1117" BorderBrush="{StaticResource BorderDark}" BorderThickness="1" CornerRadius="8" Padding="6">
                             <ListBox x:Name="ModsList" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextMain}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Width="280" Margin="0,2">
+                                        <Grid Width="290" Margin="0,2">
                                             <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
                                             <Button Content="✕" Tag="{Binding}" Click="RemoveMod_Click" HorizontalAlignment="Right" Background="Transparent" Foreground="#F85149" BorderThickness="0" Cursor="Hand" Padding="6,2"/>
                                         </Grid>
@@ -97,7 +95,7 @@
                 </Border>
             </Grid>
 
-            <!-- Нижняя панель: Статус загрузки, прогресс-бар и кнопка ИГРАТЬ -->
+            <!-- Нижняя панель -->
             <Border Grid.Row="2" Background="{StaticResource CardDark}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16" Padding="20,14">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -117,4 +115,3 @@
         </Grid>
     </Border>
 </Window>
-
