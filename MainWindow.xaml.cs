@@ -14,9 +14,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
-using CmlLib.Core.Java;
 using CmlLib.Core.ProcessBuilder;
-using CmlLib.Core.VersionLoader;
 using Microsoft.Win32;
 
 namespace NLauncher
@@ -75,6 +73,7 @@ namespace NLauncher
         private readonly string _settingsFile;
         private readonly MinecraftPath _mcPath;
         private readonly MinecraftLauncher _launcher;
+        private readonly HttpClient _mirrorClient;
 
         public MainWindow()
         {
@@ -91,15 +90,13 @@ namespace NLauncher
 
             _mcPath = new MinecraftPath(_gameDir);
 
-            var mirrorClient = new HttpClient(new MirrorHttpHandler())
+            _mirrorClient = new HttpClient(new MirrorHttpHandler())
             {
                 Timeout = TimeSpan.FromSeconds(45)
             };
 
             var parameters = MinecraftLauncherParameters.CreateDefault(_mcPath);
-            parameters.HttpClient = mirrorClient;
-            parameters.VersionLoader = new MojangJsonVersionLoaderV2(mirrorClient);
-            parameters.JavaInstaller = new MojangJavaInstaller(mirrorClient);
+            parameters.HttpClient = _mirrorClient;
 
             _launcher = new MinecraftLauncher(parameters);
 
@@ -189,6 +186,9 @@ namespace NLauncher
 
             try
             {
+                StatusText.Text = $"Загрузка манифеста версии {selectedVersion}...";
+                await PreloadVanillaJsonAsync(selectedVersion);
+
                 string versionToLaunch = selectedVersion;
 
                 if (FabricCheck.IsChecked == true)
@@ -223,6 +223,31 @@ namespace NLauncher
             finally
             {
                 PlayButton.IsEnabled = true;
+            }
+        }
+
+        private async Task PreloadVanillaJsonAsync(string mcVersion)
+        {
+            string versionFolder = Path.Combine(_mcPath.Versions, mcVersion);
+            string jsonPath = Path.Combine(versionFolder, $"{mcVersion}.json");
+            if (File.Exists(jsonPath)) return;
+
+            string manifestUrl = Encoding.UTF8.GetString(
+                Convert.FromBase64String("aHR0cHM6Ly9sYXVuY2hlcm1ldGEubW9qYW5nLmNvbS9tYy9nYW1lL3ZlcnNpb25fbWFuaWZlc3RfdjIuanNvbg=="));
+
+            string manifestJson = await _mirrorClient.GetStringAsync(manifestUrl);
+            using var doc = JsonDocument.Parse(manifestJson);
+
+            foreach (var item in doc.RootElement.GetProperty("versions").EnumerateArray())
+            {
+                if (item.GetProperty("id").GetString() == mcVersion)
+                {
+                    string versionUrl = item.GetProperty("url").GetString()!;
+                    string versionJson = await _mirrorClient.GetStringAsync(versionUrl);
+                    Directory.CreateDirectory(versionFolder);
+                    await File.WriteAllTextAsync(jsonPath, versionJson);
+                    break;
+                }
             }
         }
 
