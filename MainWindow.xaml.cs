@@ -14,27 +14,34 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
+using CmlLib.Core.Installers;
+using CmlLib.Core.Java;
 using CmlLib.Core.ProcessBuilder;
+using CmlLib.Core.VersionLoader;
 using Microsoft.Win32;
 
 namespace NLauncher
 {
-    // Прозрачный редирект доменов Mojang на зеркало (обход таймаутов и блокировок без VPN)
+    // Полный редирект всех доменов Mojang и Fabric на зеркало BMCLAPI
     public class MirrorHttpHandler : DelegatingHandler
     {
         private readonly string _mirrorHost;
         private readonly string _mojangMeta;
-        private readonly string _mojangPiston;
+        private readonly string _mojangPistonMeta;
+        private readonly string _mojangPistonData;
         private readonly string _mojangLibs;
         private readonly string _mojangAssets;
+        private readonly string _fabricMaven;
 
         public MirrorHttpHandler() : base(new HttpClientHandler())
         {
             _mirrorHost = Dec("aHR0cHM6Ly9ibWNsYXBpMi5iYW5nYmFuZzkzLmNvbQ==");
             _mojangMeta = Dec("aHR0cHM6Ly9sYXVuY2hlcm1ldGEubW9qYW5nLmNvbQ==");
-            _mojangPiston = Dec("aHR0cHM6Ly9waXN0b24tbWV0YS5tb2phbmcuY29t");
+            _mojangPistonMeta = Dec("aHR0cHM6Ly9waXN0b24tbWV0YS5tb2phbmcuY29t");
+            _mojangPistonData = Dec("aHR0cHM6Ly9waXN0b24tZGF0YS5tb2phbmcuY29t");
             _mojangLibs = Dec("aHR0cHM6Ly9saWJyYXJpZXMubWluZWNyYWZ0Lm5ldA==");
             _mojangAssets = Dec("aHR0cHM6Ly9yZXNvdXJjZXMuZG93bmxvYWQubWluZWNyYWZ0Lm5ldA==");
+            _fabricMaven = Dec("aHR0cHM6Ly9tYXZlbi5mYWJyaWNtYy5uZXQ=");
         }
 
         private static string Dec(string b64) => Encoding.UTF8.GetString(Convert.FromBase64String(b64));
@@ -46,12 +53,16 @@ namespace NLauncher
                 string url = request.RequestUri.ToString();
                 if (url.StartsWith(_mojangMeta))
                     url = url.Replace(_mojangMeta, _mirrorHost);
-                else if (url.StartsWith(_mojangPiston))
-                    url = url.Replace(_mojangPiston, _mirrorHost);
+                else if (url.StartsWith(_mojangPistonMeta))
+                    url = url.Replace(_mojangPistonMeta, _mirrorHost);
+                else if (url.StartsWith(_mojangPistonData))
+                    url = url.Replace(_mojangPistonData, _mirrorHost);
                 else if (url.StartsWith(_mojangLibs))
                     url = url.Replace(_mojangLibs, $"{_mirrorHost}/maven");
                 else if (url.StartsWith(_mojangAssets))
                     url = url.Replace(_mojangAssets, $"{_mirrorHost}/assets");
+                else if (url.StartsWith(_fabricMaven))
+                    url = url.Replace(_fabricMaven, $"{_mirrorHost}/maven");
 
                 request.RequestUri = new Uri(url);
             }
@@ -82,11 +93,16 @@ namespace NLauncher
 
             _mcPath = new MinecraftPath(_gameDir);
 
-            var parameters = MinecraftLauncherParameters.CreateDefault(_mcPath);
-            parameters.HttpClient = new HttpClient(new MirrorHttpHandler())
+            // Единый HttpClient с зеркалом для всех подсистем CmlLib
+            var mirrorClient = new HttpClient(new MirrorHttpHandler())
             {
-                Timeout = TimeSpan.FromSeconds(30)
+                Timeout = TimeSpan.FromSeconds(45)
             };
+
+            var parameters = MinecraftLauncherParameters.CreateDefault(_mcPath);
+            parameters.HttpClient = mirrorClient;
+            parameters.VersionLoader = new MojangJsonVersionLoaderV2(mirrorClient);
+            parameters.JavaInstaller = new MojangJavaInstaller(mirrorClient);
 
             _launcher = new MinecraftLauncher(parameters);
 
@@ -154,6 +170,8 @@ namespace NLauncher
             {
                 PlayButton.IsEnabled = true;
             }
+        }
+
         }
         private async void PlayButton_Click(object sender, RoutedEventArgs e)
         {
