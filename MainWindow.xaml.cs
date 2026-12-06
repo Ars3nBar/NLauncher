@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +19,46 @@ using Microsoft.Win32;
 
 namespace NLauncher
 {
+    // Прозрачный редирект доменов Mojang на зеркало (обход таймаутов и блокировок без VPN)
+    public class MirrorHttpHandler : DelegatingHandler
+    {
+        private readonly string _mirrorHost;
+        private readonly string _mojangMeta;
+        private readonly string _mojangPiston;
+        private readonly string _mojangLibs;
+        private readonly string _mojangAssets;
+
+        public MirrorHttpHandler() : base(new HttpClientHandler())
+        {
+            _mirrorHost = Dec("aHR0cHM6Ly9ibWNsYXBpMi5iYW5nYmFuZzkzLmNvbQ==");
+            _mojangMeta = Dec("aHR0cHM6Ly9sYXVuY2hlcm1ldGEubW9qYW5nLmNvbQ==");
+            _mojangPiston = Dec("aHR0cHM6Ly9waXN0b24tbWV0YS5tb2phbmcuY29t");
+            _mojangLibs = Dec("aHR0cHM6Ly9saWJyYXJpZXMubWluZWNyYWZ0Lm5ldA==");
+            _mojangAssets = Dec("aHR0cHM6Ly9yZXNvdXJjZXMuZG93bmxvYWQubWluZWNyYWZ0Lm5ldA==");
+        }
+
+        private static string Dec(string b64) => Encoding.UTF8.GetString(Convert.FromBase64String(b64));
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri != null)
+            {
+                string url = request.RequestUri.ToString();
+                if (url.StartsWith(_mojangMeta))
+                    url = url.Replace(_mojangMeta, _mirrorHost);
+                else if (url.StartsWith(_mojangPiston))
+                    url = url.Replace(_mojangPiston, _mirrorHost);
+                else if (url.StartsWith(_mojangLibs))
+                    url = url.Replace(_mojangLibs, $"{_mirrorHost}/maven");
+                else if (url.StartsWith(_mojangAssets))
+                    url = url.Replace(_mojangAssets, $"{_mirrorHost}/assets");
+
+                request.RequestUri = new Uri(url);
+            }
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
     public partial class MainWindow : Window
     {
         private readonly string _gameDir;
@@ -30,7 +71,6 @@ namespace NLauncher
         {
             InitializeComponent();
 
-            // Изолированная папка в профиле пользователя (работает без прав админа)
             _gameDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 ".nlauncher");
@@ -41,9 +81,15 @@ namespace NLauncher
             Directory.CreateDirectory(_modsDir);
 
             _mcPath = new MinecraftPath(_gameDir);
-            _launcher = new MinecraftLauncher(_mcPath);
 
-            // Подписка на прогресс скачивания файлов и Java
+            var parameters = MinecraftLauncherParameters.CreateDefault(_mcPath);
+            parameters.HttpClient = new HttpClient(new MirrorHttpHandler())
+            {
+                Timeout = TimeSpan.FromSeconds(30)
+            };
+
+            _launcher = new MinecraftLauncher(parameters);
+
             _launcher.FileProgressChanged += (sender, args) =>
             {
                 Dispatcher.Invoke(() =>
@@ -62,7 +108,6 @@ namespace NLauncher
             _ = LoadVersionsAsync();
         }
 
-        // Загрузка списка версий от 1.20.x до 26.x
         private async Task LoadVersionsAsync()
         {
             try
@@ -78,13 +123,11 @@ namespace NLauncher
                     if (v.Name.Contains("fabric", StringComparison.OrdinalIgnoreCase))
                         continue;
 
-                    // Релизы 1.20.x, 1.21.x и новые ветки 26.x
                     if (Regex.IsMatch(v.Name, @"^1\.(2[0-9]|[3-9]\d)(\.\d+)?$") ||
                         Regex.IsMatch(v.Name, @"^26\.\d+(\.\d+)?$"))
                     {
                         filtered.Add(v.Name);
                     }
-                    // Снапшоты 23w.., 24w.., 25w.., 26w..
                     else if (Regex.IsMatch(v.Name, @"^(2[3-9])w\d+[a-z]$"))
                     {
                         filtered.Add(v.Name);
@@ -112,7 +155,6 @@ namespace NLauncher
                 PlayButton.IsEnabled = true;
             }
         }
-        // Главная кнопка ИГРАТЬ: установка Fabric (если включен), докачка файлов и запуск
         private async void PlayButton_Click(object sender, RoutedEventArgs e)
         {
             string username = UsernameBox.Text.Trim();
@@ -136,7 +178,6 @@ namespace NLauncher
             {
                 string versionToLaunch = selectedVersion;
 
-                // Если стоит галочка Fabric — скачиваем официальный профиль загрузчика для выбранной версии
                 if (FabricCheck.IsChecked == true)
                 {
                     StatusText.Text = $"Проверка и установка Fabric для {selectedVersion}...";
@@ -172,17 +213,29 @@ namespace NLauncher
             }
         }
 
-        // Скачивание профиля Fabric через официальный Meta API (без сторонних пакетов)
         private async Task<string> InstallFabricProfileAsync(string mcVersion)
         {
-            string baseUrl = Encoding.UTF8.GetString(
+            string mirrorMeta = Encoding.UTF8.GetString(
+                Convert.FromBase64String("aHR0cHM6Ly9ibWNsYXBpMi5iYW5nYmFuZzkzLmNvbS9mYWJyaWMtbWV0YS92Mi92ZXJzaW9ucy9sb2FkZXIv"));
+            string officialMeta = Encoding.UTF8.GetString(
                 Convert.FromBase64String("aHR0cHM6Ly9tZXRhLmZhYnJpY21jLm5ldC92Mi92ZXJzaW9ucy9sb2FkZXIv"));
 
-            using var http = new HttpClient();
-            
-            string loadersJson = await http.GetStringAsync($"{baseUrl}{mcVersion}");
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            string activeBaseUrl = mirrorMeta;
+            string loadersJson;
+
+            try
+            {
+                loadersJson = await http.GetStringAsync($"{mirrorMeta}{mcVersion}");
+            }
+            catch
+            {
+                activeBaseUrl = officialMeta;
+                loadersJson = await http.GetStringAsync($"{officialMeta}{mcVersion}");
+            }
+
             using var doc = JsonDocument.Parse(loadersJson);
-            
+
             if (doc.RootElement.GetArrayLength() == 0)
                 throw new Exception($"Fabric пока не поддерживает версию {mcVersion}");
 
@@ -198,14 +251,13 @@ namespace NLauncher
             if (!File.Exists(jsonPath))
             {
                 Directory.CreateDirectory(versionFolder);
-                string profileJson = await http.GetStringAsync($"{baseUrl}{mcVersion}/{loaderVersion}/profile/json");
+                string profileJson = await http.GetStringAsync($"{activeBaseUrl}{mcVersion}/{loaderVersion}/profile/json");
                 await File.WriteAllTextAsync(jsonPath, profileJson);
             }
 
             return profileName;
         }
 
-        // Добавление .jar модов через проводник
         private void AddMod_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new OpenFileDialog
@@ -226,7 +278,6 @@ namespace NLauncher
             }
         }
 
-        // Удаление конкретного мода по нажатию крестика
         private void RemoveMod_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.Tag is string fileName)
@@ -240,7 +291,6 @@ namespace NLauncher
             }
         }
 
-        // Открытие папки mods в Проводнике
         private void OpenModsFolder_Click(object sender, RoutedEventArgs e)
         {
             Process.Start(new ProcessStartInfo
@@ -250,7 +300,6 @@ namespace NLauncher
             });
         }
 
-        // Обновление списка модов в окне лаунчера
         private void RefreshModsList()
         {
             if (!Directory.Exists(_modsDir)) return;
@@ -262,7 +311,6 @@ namespace NLauncher
             ModsList.ItemsSource = mods;
         }
 
-        // Сохранение ника и ОЗУ
         private void SaveSettings()
         {
             try
@@ -278,7 +326,6 @@ namespace NLauncher
             catch { }
         }
 
-        // Загрузка сохраненных настроек
         private void LoadSettings()
         {
             try
@@ -299,7 +346,6 @@ namespace NLauncher
             catch { }
         }
 
-        // Управление окном без рамки и слайдером ОЗУ
         private void RamSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (RamLabel != null)
