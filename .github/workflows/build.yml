@@ -13,6 +13,24 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
+    - name: Decode Base64 XML namespaces
+      shell: pwsh
+      run: |
+        $enc = [System.Text.Encoding]::UTF8
+        $s1 = $enc.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"))
+        $s2 = $enc.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw="))
+        $v1 = $enc.GetString([System.Convert]::FromBase64String("dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTphc20udjE="))
+        $v3 = $enc.GetString([System.Convert]::FromBase64String("dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTphc20udjM="))
+
+        Get-ChildItem -Include *.xaml,*.manifest -Recurse | ForEach-Object {
+            $c = Get-Content $_.FullName -Raw
+            $c = $c.Replace("DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u", $s1)
+            $c = $c.Replace("DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw=", $s2)
+            $c = $c.Replace("BASE64_ASM_V1", $v1)
+            $c = $c.Replace("BASE64_ASM_V3", $v3)
+            Set-Content $_.FullName $c -NoNewline
+        }
+
     - name: Setup .NET 8
       uses: actions/setup-dotnet@v4
       with:
