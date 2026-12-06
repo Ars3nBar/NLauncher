@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -11,8 +13,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
-using CmlLib.Core.Installers;
-using CmlLib.Core.VersionLoader.FabricMC;
 using CmlLib.Core.ProcessBuilder;
 using Microsoft.Win32;
 
@@ -30,7 +30,7 @@ namespace NLauncher
         {
             InitializeComponent();
 
-            // Изолированная папка в профиле пользователя (не требует прав админа)
+            // Изолированная папка в профиле пользователя (работает без прав админа)
             _gameDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 ".nlauncher");
@@ -75,7 +75,6 @@ namespace NLauncher
 
                 foreach (var v in versions)
                 {
-                    // Пропускаем уже установленные профили fabric, чтобы не дублировать в списке
                     if (v.Name.Contains("fabric", StringComparison.OrdinalIgnoreCase))
                         continue;
 
@@ -137,20 +136,12 @@ namespace NLauncher
             {
                 string versionToLaunch = selectedVersion;
 
-                // Если стоит галочка Fabric — ставим загрузчик под выбранную версию
+                // Если стоит галочка Fabric — скачиваем официальный профиль загрузчика для выбранной версии
                 if (FabricCheck.IsChecked == true)
                 {
                     StatusText.Text = $"Проверка и установка Fabric для {selectedVersion}...";
-                    var fabricLoader = new FabricVersionLoader();
-                    var fabricVersions = await fabricLoader.GetVersionMetadatasAsync();
-                    var targetFabric = fabricVersions.FirstOrDefault(v => v.Name.Contains(selectedVersion));
-                    if (targetFabric != null)
-                    {
-                        await targetFabric.SaveAsync(_mcPath);
-                        versionToLaunch = targetFabric.Name;
-                    }
+                    versionToLaunch = await InstallFabricProfileAsync(selectedVersion);
                 }
-
 
                 StatusText.Text = $"Подготовка файлов и Java для {versionToLaunch}...";
                 await _launcher.InstallAsync(versionToLaunch);
@@ -162,7 +153,7 @@ namespace NLauncher
                 {
                     MaximumRamMb = (int)RamSlider.Value,
                     Session = MSession.CreateOfflineSession(username),
-                    ServerIp = null // Сюда можно вписать IP сервера, если нужен автоконнект
+                    ServerIp = null
                 };
 
                 var process = await _launcher.BuildProcessAsync(versionToLaunch, launchOption);
@@ -179,6 +170,39 @@ namespace NLauncher
             {
                 PlayButton.IsEnabled = true;
             }
+        }
+
+        // Скачивание профиля Fabric через официальный Meta API (без сторонних пакетов)
+        private async Task<string> InstallFabricProfileAsync(string mcVersion)
+        {
+            string baseUrl = Encoding.UTF8.GetString(
+                Convert.FromBase64String("aHR0cHM6Ly9tZXRhLmZhYnJpY21jLm5ldC92Mi92ZXJzaW9ucy9sb2FkZXIv"));
+
+            using var http = new HttpClient();
+            
+            string loadersJson = await http.GetStringAsync($"{baseUrl}{mcVersion}");
+            using var doc = JsonDocument.Parse(loadersJson);
+            
+            if (doc.RootElement.GetArrayLength() == 0)
+                throw new Exception($"Fabric пока не поддерживает версию {mcVersion}");
+
+            string loaderVersion = doc.RootElement[0]
+                .GetProperty("loader")
+                .GetProperty("version")
+                .GetString()!;
+
+            string profileName = $"fabric-loader-{loaderVersion}-{mcVersion}";
+            string versionFolder = Path.Combine(_mcPath.Versions, profileName);
+            string jsonPath = Path.Combine(versionFolder, $"{profileName}.json");
+
+            if (!File.Exists(jsonPath))
+            {
+                Directory.CreateDirectory(versionFolder);
+                string profileJson = await http.GetStringAsync($"{baseUrl}{mcVersion}/{loaderVersion}/profile/json");
+                await File.WriteAllTextAsync(jsonPath, profileJson);
+            }
+
+            return profileName;
         }
 
         // Добавление .jar модов через проводник
