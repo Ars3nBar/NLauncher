@@ -1,0 +1,34 @@
+name: Build NLauncher Installer
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup .NET 8
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Publish WPF App (Self-Contained)
+      run: dotnet publish NLauncher/NLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+
+    - name: Install Inno Setup
+      run: choco install innosetup -y
+
+    - name: Compile Setup.exe
+      run: iscc installer/setup.iss
+
+    - name: Upload NLauncherSetup.exe
+      uses: actions/upload-artifact@v4
+      with:
+        name: NLauncherSetup
+        path: release/NLauncherSetup.exe
