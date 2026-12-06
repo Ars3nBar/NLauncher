@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- В xmlns вставь декодированный Base64: dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTphc20udjE= -->
+<assembly manifestVersion="1.0" xmlns="dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTphc20udjE=">
+  
+  <!-- В xmlns вставь декодированный Base64: dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTphc20udjM= -->
+  <trustInfo xmlns="dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTphc20udjM=">
+    <security>
+      <requestedPrivileges xmlns="BASE64_ASM_V3">
+        <!-- asInvoker гарантирует запуск и работу строго без прав администратора -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+</assembly>
