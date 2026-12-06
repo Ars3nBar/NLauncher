@@ -12,7 +12,7 @@ using System.Windows.Input;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
 using CmlLib.Core.Installers;
-using CmlLib.Core.Installer.FabricMC;
+using CmlLib.Core.VersionLoader.FabricMC;
 using CmlLib.Core.ProcessBuilder;
 using Microsoft.Win32;
 
