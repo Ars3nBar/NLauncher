@@ -14,7 +14,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
-using CmlLib.Core.Installers;
 using CmlLib.Core.Java;
 using CmlLib.Core.ProcessBuilder;
 using CmlLib.Core.VersionLoader;
@@ -22,7 +21,6 @@ using Microsoft.Win32;
 
 namespace NLauncher
 {
-    // Полный редирект всех доменов Mojang и Fabric на зеркало BMCLAPI
     public class MirrorHttpHandler : DelegatingHandler
     {
         private readonly string _mirrorHost;
@@ -93,7 +91,6 @@ namespace NLauncher
 
             _mcPath = new MinecraftPath(_gameDir);
 
-            // Единый HttpClient с зеркалом для всех подсистем CmlLib
             var mirrorClient = new HttpClient(new MirrorHttpHandler())
             {
                 Timeout = TimeSpan.FromSeconds(45)
@@ -170,8 +167,6 @@ namespace NLauncher
             {
                 PlayButton.IsEnabled = true;
             }
-        }
-
         }
         private async void PlayButton_Click(object sender, RoutedEventArgs e)
         {
