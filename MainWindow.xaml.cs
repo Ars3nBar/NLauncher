@@ -141,9 +141,16 @@ namespace NLauncher
                 if (FabricCheck.IsChecked == true)
                 {
                     StatusText.Text = $"Проверка и установка Fabric для {selectedVersion}...";
-                    var fabricInstaller = new FabricInstaller(new System.Net.Http.HttpClient());
-                    versionToLaunch = await fabricInstaller.Install(selectedVersion, _mcPath);
+                    var fabricLoader = new FabricVersionLoader();
+                    var fabricVersions = await fabricLoader.GetVersionMetadatasAsync();
+                    var targetFabric = fabricVersions.FirstOrDefault(v => v.Name.Contains(selectedVersion));
+                    if (targetFabric != null)
+                    {
+                        await targetFabric.SaveAsync(_mcPath);
+                        versionToLaunch = targetFabric.Name;
+                    }
                 }
+
 
                 StatusText.Text = $"Подготовка файлов и Java для {versionToLaunch}...";
                 await _launcher.InstallAsync(versionToLaunch);
