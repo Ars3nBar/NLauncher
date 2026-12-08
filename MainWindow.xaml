@@ -1,56 +1,87 @@
 <Window x:Class="NLauncher.MainWindow"
         xmlns="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"
         xmlns:x="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw="
-        Title="NLauncher" Height="530" Width="860"
+        Title="NLauncher v2.0" Height="580" Width="900"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize">
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        AllowDrop="True" Drop="Window_Drop">
 
     <Border Background="{StaticResource BgDark}" BorderBrush="{StaticResource BorderDark}" BorderThickness="1.5" CornerRadius="16">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="46"/>
+                <RowDefinition Height="50"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="85"/>
+                <RowDefinition Height="86"/>
             </Grid.RowDefinitions>
 
-            <!-- Верхняя панель -->
+            <!-- Верхняя панель с авой -->
             <Border Grid.Row="0" Background="{StaticResource CardDark}" CornerRadius="16,16,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid Margin="18,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Ellipse Width="10" Height="10" Fill="{StaticResource AccentCyan}" Margin="0,0,10,0"/>
-                        <TextBlock Text="NLauncher" Foreground="{StaticResource TextMain}" FontWeight="Bold" FontSize="15"/>
-                        <TextBlock Text="v1.1 • 1.20.x — 26.x" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="10,2,0,0"/>
+                        <Border Width="28" Height="28" CornerRadius="14" BorderBrush="{StaticResource AccentCyan}" BorderThickness="1.8" Background="#0D1117" Margin="0,0,10,0">
+                            <TextBlock Text="N" Foreground="{StaticResource AccentCyan}" FontWeight="Bold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="NLauncher" Foreground="{StaticResource TextMain}" FontWeight="Bold" FontSize="16" VerticalAlignment="Center"/>
+                        <Border Background="#21262D" CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="v2.0 • 1.20.x — 26.x" Foreground="{StaticResource AccentCyan}" FontSize="11" FontWeight="SemiBold"/>
+                        </Border>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="ConsoleBtn" Content="📋 Логи" Click="ToggleConsole_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,10,0" Padding="10,4"/>
                         <Button Content="—" Click="Minimize_Click" Width="32" Height="28" Background="Transparent" Foreground="{StaticResource TextMuted}" BorderThickness="0" Cursor="Hand"/>
                         <Button Content="✕" Click="Close_Click" Width="32" Height="28" Background="Transparent" Foreground="{StaticResource TextMuted}" BorderThickness="0" Cursor="Hand"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
+            <!-- Баннер автообновления -->
+            <Border x:Name="UpdateBanner" Grid.Row="1" Visibility="Collapsed" Background="#102A38" BorderBrush="{StaticResource AccentCyan}" BorderThickness="0,0,0,1" Padding="18,8">
+                <Grid>
+                    <TextBlock x:Name="UpdateText" Text="Доступно обновление NLauncher!" Foreground="{StaticResource TextMain}" FontSize="13" VerticalAlignment="Center"/>
+                    <Button x:Name="UpdateNowBtn" Content="Обновить сейчас" Click="UpdateNowBtn_Click" HorizontalAlignment="Right" Background="{StaticResource AccentCyan}" Foreground="#090D16" FontWeight="Bold" FontSize="12" Padding="12,4" BorderThickness="0" Cursor="Hand"/>
+                </Grid>
+            </Border>
+
             <!-- Основная рабочая зона -->
-            <Grid Grid.Row="1" Margin="20">
+            <Grid Grid.Row="2" Margin="20,16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.15*"/>
-                    <ColumnDefinition Width="20"/>
-                    <ColumnDefinition Width="1*"/>
+                    <ColumnDefinition Width="18"/>
+                    <ColumnDefinition Width="1.05*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Левая карточка: Аккаунт, Версия и Память -->
+                <!-- Левая карточка -->
                 <Border Grid.Column="0" Background="{StaticResource CardDark}" BorderBrush="{StaticResource BorderDark}" BorderThickness="1" CornerRadius="12" Padding="18">
                     <StackPanel>
-                        <TextBlock Text="ПРОФИЛЬ И ВЕРСИЯ" Foreground="{StaticResource AccentCyan}" FontWeight="Bold" FontSize="11" Margin="0,0,0,14"/>
+                        <TextBlock Text="ПРОФИЛЬ И ЗАПУСК" Foreground="{StaticResource AccentCyan}" FontWeight="Bold" FontSize="11" Margin="0,0,0,12"/>
 
-                        <TextBlock Text="Никнейм игрока" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,6"/>
-                        <TextBox x:Name="UsernameBox" Text="Player" MaxLength="16" Margin="0,0,0,14"/>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.2*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="1*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Никнейм игрока" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBox x:Name="UsernameBox" Text="Player" MaxLength="16"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Автовход на сервер (IP)" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBox x:Name="ServerIpBox" ToolTip="Например: play.server.ru"/>
+                            </StackPanel>
+                        </Grid>
 
-                        <TextBlock Text="Версия игры (1.20.x — 26.x)" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="VersionCombo" Height="36" Margin="0,0,0,14" FontSize="13" Background="#0D1117" Foreground="#111111" Padding="8,6"/>
+                        <Grid Margin="0,0,0,5">
+                            <TextBlock Text="Версия игры (✓ — установлена)" Foreground="{StaticResource TextMuted}" FontSize="12"/>
+                            <CheckBox x:Name="OnlyInstalledCheck" Content="Только установленные" Foreground="{StaticResource TextMuted}" FontSize="11" HorizontalAlignment="Right" Checked="FilterVersions_Changed" Unchecked="FilterVersions_Changed"/>
+                        </Grid>
+                        <ComboBox x:Name="VersionCombo" Height="36" Margin="0,0,0,12" FontSize="13" Background="#0D1117" Foreground="#111111" Padding="8,6" SelectionChanged="VersionCombo_SelectionChanged"/>
 
-                        <CheckBox x:Name="FabricCheck" IsChecked="True" Content="Установить и запустить с Fabric (для модов)" Foreground="{StaticResource TextMain}" FontSize="13" Margin="0,0,0,18"/>
+                        <CheckBox x:Name="FabricCheck" IsChecked="True" Content="Запускать с Fabric Loader (поддержка модов)" Foreground="{StaticResource TextMain}" FontSize="13" Margin="0,0,0,14"/>
 
-                        <Grid Margin="0,0,0,6">
+                        <Grid Margin="0,0,0,5">
                             <TextBlock Text="Выделение ОЗУ (RAM)" Foreground="{StaticResource TextMuted}" FontSize="12"/>
                             <TextBlock x:Name="RamLabel" Text="4096 МБ" Foreground="{StaticResource AccentCyan}" FontWeight="Bold" FontSize="12" HorizontalAlignment="Right"/>
                         </Grid>
@@ -58,45 +89,64 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Правая карточка: Менеджер модов -->
+                <!-- Правая карточка: Файлы и Консоль -->
                 <Border Grid.Column="2" Background="{StaticResource CardDark}" BorderBrush="{StaticResource BorderDark}" BorderThickness="1" CornerRadius="12" Padding="18">
                     <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
+                        <Grid x:Name="FilesPanel">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Text="МЕНЕДЖЕР МОДОВ" Foreground="{StaticResource AccentCyan}" FontWeight="Bold" FontSize="11" Margin="0,0,0,12"/>
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+                                <RadioButton x:Name="TabMods" Content="Моды" IsChecked="True" GroupName="ContentTabs" Checked="TabChanged" Foreground="{StaticResource TextMain}" FontWeight="Bold" FontSize="12" Margin="0,0,14,0" Cursor="Hand"/>
+                                <RadioButton x:Name="TabPacks" Content="Ресурспаки" GroupName="ContentTabs" Checked="TabChanged" Foreground="{StaticResource TextMain}" FontWeight="Bold" FontSize="12" Margin="0,0,14,0" Cursor="Hand"/>
+                                <RadioButton x:Name="TabShaders" Content="Шейдеры" GroupName="ContentTabs" Checked="TabChanged" Foreground="{StaticResource TextMain}" FontWeight="Bold" FontSize="12" Cursor="Hand"/>
+                            </StackPanel>
 
-                        <Grid Grid.Row="1" Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="8"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="+ Добавить мод (.jar)" Style="{StaticResource SecondaryButtonStyle}" Click="AddMod_Click"/>
-                            <Button Grid.Column="2" Content="📁 Папка" Style="{StaticResource SecondaryButtonStyle}" Click="OpenModsFolder_Click"/>
+                            <Grid Grid.Row="1" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="+ Добавить файлы" Style="{StaticResource SecondaryButtonStyle}" Click="AddContent_Click"/>
+                                <Button Grid.Column="2" Content="📁 Папка" Style="{StaticResource SecondaryButtonStyle}" Click="OpenContentFolder_Click"/>
+                            </Grid>
+
+                            <Border Grid.Row="2" Background="#0D1117" BorderBrush="{StaticResource BorderDark}" BorderThickness="1" CornerRadius="8" Padding="6">
+                                <ListBox x:Name="ContentList" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextMain}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Width="310" Margin="0,2">
+                                                <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                                                                                                <Button Content="✕" Tag="{Binding}" Click="RemoveContent_Click" HorizontalAlignment="Right" Background="Transparent" Foreground="#F85149" BorderThickness="0" Cursor="Hand" Padding="6,2"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Border>
+
+                            <TextBlock Grid.Row="3" Text="Перетащи .jar или .zip прямо в окно лаунчера" Foreground="{StaticResource TextMuted}" FontSize="11" HorizontalAlignment="Center" Margin="0,8,0,0"/>
                         </Grid>
 
-                        <Border Grid.Row="2" Background="#0D1117" BorderBrush="{StaticResource BorderDark}" BorderThickness="1" CornerRadius="8" Padding="6">
-                            <ListBox x:Name="ModsList" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextMain}">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Width="290" Margin="0,2">
-                                            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
-                                            <Button Content="✕" Tag="{Binding}" Click="RemoveMod_Click" HorizontalAlignment="Right" Background="Transparent" Foreground="#F85149" BorderThickness="0" Cursor="Hand" Padding="6,2"/>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </Border>
+                        <!-- Панель консоли логов -->
+                        <Grid x:Name="ConsolePanel" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="КОНСОЛЬ ИГРЫ (ЛОГИ ЗАПУСКА)" Foreground="{StaticResource AccentCyan}" FontWeight="Bold" FontSize="11" Margin="0,0,0,10"/>
+                            <TextBox x:Name="ConsoleBox" Grid.Row="1" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" FontFamily="Consolas" FontSize="11" Foreground="#A5D6FF" Background="#0D1117"/>
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>
 
             <!-- Нижняя панель -->
-            <Border Grid.Row="2" Background="{StaticResource CardDark}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16" Padding="20,14">
+            <Border Grid.Row="3" Background="{StaticResource CardDark}" BorderBrush="{StaticResource BorderDark}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16" Padding="20,14">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
