@@ -1,9 +1,13 @@
-name: Build NLauncher Installer
+name: Build NLauncher v2.0
 
 on:
   push:
     branches: [ "main" ]
+    tags: [ "v*" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -13,21 +17,64 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
+    - name: Generate NLauncher Icon (icon.ico)
+      shell: pwsh
+      run: |
+        Add-Type -AssemblyName System.Drawing
+        $bmp = New-Object System.Drawing.Bitmap(256, 256)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+
+        # Тёмный градиентный фон
+        $rect = New-Object System.Drawing.Rectangle(12, 12, 232, 232)
+        $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, [System.Drawing.Color]::FromArgb(13, 17, 23), [System.Drawing.Color]::FromArgb(22, 33, 46), 45)
+        $g.FillEllipse($brush, $rect)
+
+        # Неоновая бирюзовая обводка
+        $penBorder = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(0, 229, 255), 10)
+        $g.DrawEllipse($penBorder, $rect)
+
+        # Буква N с эффектом свечения
+        $font = New-Object System.Drawing.Font("Segoe UI", 125, [System.Drawing.FontStyle]::Bold)
+        $glowBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(80, 0, 229, 255))
+        $mainBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0, 229, 255))
+        $g.DrawString("N", $font, $glowBrush, 56, 36)
+        $g.DrawString("N", $font, $mainBrush, 52, 32)
+        $g.Dispose()
+
+        # Сохраняем как корректный multi-size ICO
+        $msPng = New-Object System.IO.MemoryStream
+        $bmp.Save($msPng, [System.Drawing.Imaging.ImageFormat]::Png)
+        $pngBytes = $msPng.ToArray()
+
+        $fs = [System.IO.File]::Create("icon.ico")
+        $bw = New-Object System.IO.BinaryWriter($fs)
+        $bw.Write([uint16]0) # Reserved
+        $bw.Write([uint16]1) # Type: Icon
+        $bw.Write([uint16]1) # Count: 1 image
+        $bw.Write([byte]0)   # Width (0 = 256)
+        $bw.Write([byte]0)   # Height (0 = 256)
+        $bw.Write([byte]0)   # Color count
+        $bw.Write([byte]0)   # Reserved
+        $bw.Write([uint16]1) # Color planes
+        $bw.Write([uint16]32)# Bits per pixel
+        $bw.Write([uint32]$pngBytes.Length)
+        $bw.Write([uint32]22)# Offset
+        $bw.Write($pngBytes)
+        $bw.Close()
+        $fs.Close()
+
     - name: Decode Base64 XML namespaces
       shell: pwsh
       run: |
         $enc = [System.Text.Encoding]::UTF8
         $s1 = $enc.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"))
         $s2 = $enc.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw="))
-        $v1 = $enc.GetString([System.Convert]::FromBase64String("dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTphc20udjE="))
-        $v3 = $enc.GetString([System.Convert]::FromBase64String("dXJuOnNjaGVtYXMtbWljcm9zb2Z0LWNvbTphc20udjM="))
 
-        Get-ChildItem -Include *.xaml,*.manifest -Recurse | ForEach-Object {
+        Get-ChildItem -Include *.xaml -Recurse | ForEach-Object {
             $c = Get-Content $_.FullName -Raw
             $c = $c.Replace("DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u", $s1)
             $c = $c.Replace("DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw=", $s2)
-            $c = $c.Replace("BASE64_ASM_V1", $v1)
-            $c = $c.Replace("BASE64_ASM_V3", $v3)
             Set-Content $_.FullName $c -NoNewline
         }
 
@@ -36,17 +83,21 @@ jobs:
       with:
         dotnet-version: '8.0.x'
 
-    - name: Publish WPF App (Self-Contained)
-      run: dotnet publish NLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+    - name: Publish Self-Contained SingleFile
+      run: dotnet publish NLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 
-    - name: Install Inno Setup
-      run: choco install innosetup -y
+    - name: Rename to NLauncherSetup.exe
+      shell: pwsh
+      run: Copy-Item "publish/NLauncher.exe" "publish/NLauncherSetup.exe"
 
-    - name: Compile Setup.exe
-      run: iscc installer/setup.iss
-
-    - name: Upload NLauncherSetup.exe
+    - name: Upload Artifact
       uses: actions/upload-artifact@v4
       with:
         name: NLauncherSetup
-        path: release/NLauncherSetup.exe
+        path: publish/NLauncherSetup.exe
+
+    - name: Publish GitHub Release
+      if: startsWith(github.ref, 'refs/tags/v')
+      uses: softprops/action-gh-release@v2
+      with:
+        files: publish/NLauncherSetup.exe
