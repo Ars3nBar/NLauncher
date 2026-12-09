@@ -8,13 +8,25 @@ using Microsoft.Win32;
 
 namespace NLauncher
 {
-    public partial class Installer : Window
+    public partial class InstallerWindow : Window
     {
-        public Installer()
+        private readonly bool _isUninstall;
+
+        public InstallerWindow(bool isUninstall = false)
         {
             InitializeComponent();
+            _isUninstall = isUninstall;
+
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             TxtInstallPath.Text = Path.Combine(localAppData, "NLauncher");
+
+            if (_isUninstall)
+            {
+                BtnInstall.Content = "Удалить";
+                TxtInstallStatus.Text = "Готов к удалению NLauncher";
+                ChkCreateShortcut.Visibility = Visibility.Collapsed;
+                ChkLaunchAfter.Visibility = Visibility.Collapsed;
+            }
         }
 
         private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -46,6 +58,35 @@ namespace NLauncher
             try
             {
                 string targetDir = TxtInstallPath.Text;
+
+                if (_isUninstall)
+                {
+                    TxtInstallStatus.Text = "Удаление файлов лаунчера...";
+                    ProgressInstall.Value = 50;
+
+                    string desktopShortcut = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                        "NLauncher.lnk");
+                    if (File.Exists(desktopShortcut)) File.Delete(desktopShortcut);
+
+                    if (Directory.Exists(targetDir))
+                    {
+                        await Task.Run(() =>
+                        {
+                            foreach (var file in Directory.GetFiles(targetDir))
+                            {
+                                try { File.Delete(file); } catch { }
+                            }
+                        });
+                    }
+
+                    ProgressInstall.Value = 100;
+                    TxtInstallStatus.Text = "Удаление завершено!";
+                    await Task.Delay(500);
+                    Close();
+                    return;
+                }
+
                 Directory.CreateDirectory(targetDir);
 
                 TxtInstallStatus.Text = "Копирование файлов лаунчера...";
