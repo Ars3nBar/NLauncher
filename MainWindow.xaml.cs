@@ -113,6 +113,7 @@ namespace NLauncher
             RefreshInstalledMods();
             await LoadMinecraftVersionsAsync();
             CheckJavaStatus();
+            _ = CheckForUpdatesAsync(silent: true);
         }
         private void LoadSettings()
         {
@@ -616,6 +617,90 @@ namespace NLauncher
             catch (Exception ex)
             {
                 MessageBox.Show($"Не удалось удалить мод:\n{ex.Message}", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            await CheckForUpdatesAsync(silent: false);
+        }
+
+        private async Task CheckForUpdatesAsync(bool silent)
+        {
+            try
+            {
+                if (!silent)
+                {
+                    BtnCheckUpdates.IsEnabled = false;
+                    TxtStatus.Text = "Проверка обновлений на GitHub...";
+                }
+
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                http.DefaultRequestHeaders.UserAgent.TryParseAdd("NLauncher-Updater");
+
+                string host = string.Join(".", "api", "github", "com");
+                string apiUrl = $"https://{host}/repos/Ars3nBar/NLauncher/releases/latest";
+                string json = await http.GetStringAsync(apiUrl);
+                using var doc = JsonDocument.Parse(json);
+
+                string tagName = doc.RootElement.GetProperty("tag_name").GetString() ?? "";
+                string cleanTag = tagName.TrimStart('v', 'V');
+
+                var currentVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+                if (Version.TryParse(cleanTag, out var latestVersion) && currentVersion != null && latestVersion > currentVersion)
+                {
+                    string downloadUrl = "";
+                    foreach (var asset in doc.RootElement.GetProperty("assets").EnumerateArray())
+                    {
+                        string name = asset.GetProperty("name").GetString() ?? "";
+                        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        {
+                            downloadUrl = asset.GetProperty("browser_download_url").GetString() ?? "";
+                            break;
+                        }
+                    }
+
+                    if (string.IsNullOrEmpty(downloadUrl)) return;
+
+                    var answer = MessageBox.Show(
+                        $"Доступна новая версия NLauncher ({tagName})!\nУстановить обновление сейчас?",
+                        "Обновление NLauncher",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+
+                    if (answer == MessageBoxResult.Yes)
+                    {
+                        TxtStatus.Text = $"Скачивание обновления {tagName}...";
+                        string tempSetup = Path.Combine(Path.GetTempPath(), $"NLauncherSetup_{cleanTag}.exe");
+                        byte[] bytes = await http.GetByteArrayAsync(downloadUrl);
+                        await File.WriteAllBytesAsync(tempSetup, bytes);
+
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = tempSetup,
+                            Arguments = "--silent",
+                            UseShellExecute = true
+                        });
+                        Application.Current.Shutdown();
+                    }
+                }
+                else if (!silent)
+                {
+                    TxtStatus.Text = "Установлена актуальная версия";
+                    MessageBox.Show("У вас уже установлена последняя версия NLauncher.", "Обновления", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!silent)
+                {
+                    TxtStatus.Text = "Ошибка проверки обновлений";
+                    MessageBox.Show($"Не удалось проверить обновления:\n{ex.Message}", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            finally
+            {
+                if (!silent) BtnCheckUpdates.IsEnabled = true;
             }
         }
     }
