@@ -1,4 +1,4 @@
-<Window x:Class="NLauncher.Installer"
+<Window x:Class="NLauncher.InstallerWindow"
         xmlns="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"
         xmlns:x="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw="
         Title="Установка NLauncher" Height="420" Width="620"
