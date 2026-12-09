@@ -1,23 +1,9 @@
-name: Build & Auto-Release NLauncher
+name: Smart Auto-Release NLauncher
 
 on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
-    inputs:
-      bump:
-        description: 'Тип обновления (patch: +0.0.1, minor: +0.1.0, major: +1.0.0)'
-        required: true
-        default: 'patch'
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
-      custom_notes:
-        description: 'Своё описание (необязательно — сверху добавится к списку коммитов)'
-        required: false
-        type: string
 
 permissions:
   contents: write
@@ -32,27 +18,55 @@ jobs:
       with:
         fetch-depth: 0
 
-    - name: Calculate Next Version
+    - name: Auto-Detect Version Bump
       id: ver
       shell: pwsh
       run: |
         $latestTag = git describe --tags --abbrev=0 2>$null
         if (-not $latestTag) { $latestTag = "v2.0.0" }
+        
         $clean = $latestTag.TrimStart('v', 'V')
         $parts = $clean.Split('.')
         $maj = [int]$parts[0]
         $min = [int]$parts[1]
         $pat = [int]$parts[2]
 
-        if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-          $bump = "${{ github.event.inputs.bump }}"
-          if ($bump -eq "major") { $maj++; $min = 0; $pat = 0 }
-          elseif ($bump -eq "minor") { $min++; $pat = 0 }
-          else { $pat++ }
+        # Проверяем, были ли новые файлы или много изменённых строк с прошлого релиза
+        $hasPreviousTag = git tag -l $latestTag
+        if ($hasPreviousTag) {
+          $newFiles = git diff --name-only --diff-filter=A $latestTag HEAD | Where-Object { $_ -match '\.(cs|xaml)$' }
+          $shortstat = git diff --shortstat $latestTag HEAD
+        } else {
+          $newFiles = @("init")
+          $shortstat = "200 insertions"
         }
+
+        $changedLines = 0
+        if ($shortstat -match '(\d+) insertion') { $changedLines += [int]$matches[1] }
+        if ($shortstat -match '(\d+) deletion') { $changedLines += [int]$matches[1] }
+
+        $commitMsg = git log -1 --pretty=%B
+
+        # Логика выбора версии:
+        # 1. Если в коммите есть [major] -> +1.0.0
+        # 2. Если добавлены новые .cs/.xaml файлы или изменено > 150 строк (или [minor]) -> +0.1.0
+        # 3. Иначе мелкий патч -> +0.0.1
+        if ($commitMsg -match '\[major\]') {
+          $maj++; $min = 0; $pat = 0
+          $type = "Крупное обновление"
+        } elseif ($newFiles.Count -gt 0 -or $changedLines -gt 150 -or $commitMsg -match '\[minor\]') {
+          $min++; $pat = 0
+          $type = "Новые функции"
+        } else {
+          $pat++
+          $type = "Исправления и улучшения"
+        }
+
         $version = "$maj.$min.$pat"
         echo "version=$version" >> $env:GITHUB_OUTPUT
         echo "tag=v$version" >> $env:GITHUB_OUTPUT
+        echo "type=$type" >> $env:GITHUB_OUTPUT
+        echo "Вычислена версия: v$version ($type, строк изменено: $changedLines, новых файлов: $($newFiles.Count))"
 
     - name: Generate NLauncher Icon (icon.ico)
       shell: pwsh
@@ -123,18 +137,11 @@ jobs:
       shell: pwsh
       run: Copy-Item "publish/NLauncher.exe" "publish/NLauncherSetup.exe"
 
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: NLauncherSetup
-        path: publish/NLauncherSetup.exe
-
     - name: Publish GitHub Release
-      if: github.event_name == 'workflow_dispatch'
+      if: "!contains(github.event.head_commit.message, '[skip release]')"
       uses: softprops/action-gh-release@v2
       with:
         tag_name: ${{ steps.ver.outputs.tag }}
-        name: NLauncher ${{ steps.ver.outputs.tag }}
-        body: ${{ github.event.inputs.custom_notes }}
+        name: "NLauncher ${{ steps.ver.outputs.tag }} — ${{ steps.ver.outputs.type }}"
         generate_release_notes: true
         files: publish/NLauncherSetup.exe
