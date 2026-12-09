@@ -11,7 +11,6 @@ namespace NLauncher
     public partial class Installer : Window
     {
         public Installer()
-
         {
             InitializeComponent();
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
