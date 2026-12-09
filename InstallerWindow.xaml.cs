@@ -20,7 +20,7 @@ namespace NLauncher
             _isSilent = isSilent;
 
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            TxtInstallPath.Text = Path.Combine(localAppData, "NLauncher");
+            TxtInstallPath.Text = Path.Combine(localAppData, "Programs", "NLauncher");
 
             if (_isUninstall)
             {
@@ -104,10 +104,10 @@ namespace NLauncher
                 TxtInstallStatus.Text = "Копирование файлов лаунчера...";
                 ProgressInstall.Value = 35;
 
-                string currentExe = Process.GetCurrentProcess().MainModule?.FileName ?? "";
+                string currentExe = Environment.ProcessPath ?? "";
                 string targetExe = Path.Combine(targetDir, "NLauncher.exe");
 
-                if (!string.IsNullOrEmpty(currentExe) && !string.Equals(currentExe, targetExe, StringComparison.OrdinalIgnoreCase))
+                if (!string.IsNullOrEmpty(currentExe) && !string.Equals(Path.GetFullPath(currentExe), Path.GetFullPath(targetExe), StringComparison.OrdinalIgnoreCase))
                 {
                     await Task.Run(() => File.Copy(currentExe, targetExe, true));
                 }
@@ -126,7 +126,12 @@ namespace NLauncher
 
                 if ((ChkLaunchAfter.IsChecked == true || _isSilent) && File.Exists(targetExe))
                 {
-                    Process.Start(new ProcessStartInfo { FileName = targetExe, UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = targetExe,
+                        WorkingDirectory = targetDir,
+                        UseShellExecute = true
+                    });
                 }
 
                 Close();
