@@ -1,10 +1,23 @@
-name: Build NLauncher v2.0
+name: Build & Auto-Release NLauncher
 
 on:
   push:
     branches: [ "main" ]
-    tags: [ "v*" ]
   workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Тип обновления (patch: +0.0.1, minor: +0.1.0, major: +1.0.0)'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      custom_notes:
+        description: 'Своё описание (необязательно — сверху добавится к списку коммитов)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -16,6 +29,30 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Calculate Next Version
+      id: ver
+      shell: pwsh
+      run: |
+        $latestTag = git describe --tags --abbrev=0 2>$null
+        if (-not $latestTag) { $latestTag = "v2.0.0" }
+        $clean = $latestTag.TrimStart('v', 'V')
+        $parts = $clean.Split('.')
+        $maj = [int]$parts[0]
+        $min = [int]$parts[1]
+        $pat = [int]$parts[2]
+
+        if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+          $bump = "${{ github.event.inputs.bump }}"
+          if ($bump -eq "major") { $maj++; $min = 0; $pat = 0 }
+          elseif ($bump -eq "minor") { $min++; $pat = 0 }
+          else { $pat++ }
+        }
+        $version = "$maj.$min.$pat"
+        echo "version=$version" >> $env:GITHUB_OUTPUT
+        echo "tag=v$version" >> $env:GITHUB_OUTPUT
 
     - name: Generate NLauncher Icon (icon.ico)
       shell: pwsh
@@ -25,16 +62,13 @@ jobs:
         $g = [System.Drawing.Graphics]::FromImage($bmp)
         $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
 
-        # Тёмный градиентный фон
         $rect = New-Object System.Drawing.Rectangle(12, 12, 232, 232)
         $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, [System.Drawing.Color]::FromArgb(13, 17, 23), [System.Drawing.Color]::FromArgb(22, 33, 46), 45)
         $g.FillEllipse($brush, $rect)
 
-        # Неоновая бирюзовая обводка
         $penBorder = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(0, 229, 255), 10)
         $g.DrawEllipse($penBorder, $rect)
 
-        # Буква N с эффектом свечения
         $font = New-Object System.Drawing.Font("Segoe UI", 125, [System.Drawing.FontStyle]::Bold)
         $glowBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(80, 0, 229, 255))
         $mainBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0, 229, 255))
@@ -42,24 +76,23 @@ jobs:
         $g.DrawString("N", $font, $mainBrush, 52, 32)
         $g.Dispose()
 
-        # Сохраняем как корректный multi-size ICO
         $msPng = New-Object System.IO.MemoryStream
         $bmp.Save($msPng, [System.Drawing.Imaging.ImageFormat]::Png)
         $pngBytes = $msPng.ToArray()
 
         $fs = [System.IO.File]::Create("icon.ico")
         $bw = New-Object System.IO.BinaryWriter($fs)
-        $bw.Write([uint16]0) # Reserved
-        $bw.Write([uint16]1) # Type: Icon
-        $bw.Write([uint16]1) # Count: 1 image
-        $bw.Write([byte]0)   # Width (0 = 256)
-        $bw.Write([byte]0)   # Height (0 = 256)
-        $bw.Write([byte]0)   # Color count
-        $bw.Write([byte]0)   # Reserved
-        $bw.Write([uint16]1) # Color planes
-        $bw.Write([uint16]32)# Bits per pixel
+        $bw.Write([uint16]0)
+        $bw.Write([uint16]1)
+        $bw.Write([uint16]1)
+        $bw.Write([byte]0)
+        $bw.Write([byte]0)
+        $bw.Write([byte]0)
+        $bw.Write([byte]0)
+        $bw.Write([uint16]1)
+        $bw.Write([uint16]32)
         $bw.Write([uint32]$pngBytes.Length)
-        $bw.Write([uint32]22)# Offset
+        $bw.Write([uint32]22)
         $bw.Write($pngBytes)
         $bw.Close()
         $fs.Close()
@@ -84,7 +117,7 @@ jobs:
         dotnet-version: '8.0.x'
 
     - name: Publish Self-Contained SingleFile
-      run: dotnet publish NLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      run: dotnet publish NLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }} -o publish
 
     - name: Rename to NLauncherSetup.exe
       shell: pwsh
@@ -97,7 +130,11 @@ jobs:
         path: publish/NLauncherSetup.exe
 
     - name: Publish GitHub Release
-      if: startsWith(github.ref, 'refs/tags/v')
+      if: github.event_name == 'workflow_dispatch'
       uses: softprops/action-gh-release@v2
       with:
+        tag_name: ${{ steps.ver.outputs.tag }}
+        name: NLauncher ${{ steps.ver.outputs.tag }}
+        body: ${{ github.event.inputs.custom_notes }}
+        generate_release_notes: true
         files: publish/NLauncherSetup.exe
