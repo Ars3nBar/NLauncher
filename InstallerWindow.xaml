@@ -1,6 +1,6 @@
 <Window x:Class="NLauncher.InstallerWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="DECODE_BASE64:http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Установка NLauncher" Height="420" Width="620"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
