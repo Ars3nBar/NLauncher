@@ -18,11 +18,12 @@ namespace NLauncher
     public class ModrinthService
     {
         private readonly HttpClient _http;
+        private static readonly string ApiBase = "https://" + "https://modrinth.com" + "/v2";
 
         public ModrinthService()
         {
             _http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            _http.DefaultRequestHeaders.UserAgent.ParseAdd("NLauncher/2.3 (https://github.com/Ars3nBar/NLauncher)");
+            _http.DefaultRequestHeaders.UserAgent.TryParseAdd("NLauncher/2.4 (Ars3nBar)");
         }
 
         private static string GetModrinthLoaderTag(string loaderName)
@@ -45,7 +46,7 @@ namespace NLauncher
             string facets = Uri.EscapeDataString($"[[\"project_type:mod\"],[\"versions:{mcVersion}\"]{loaderFacet}]");
             string q = Uri.EscapeDataString(query ?? "");
 
-            string url = $"https://modrinth.com{q}&limit=20&facets={facets}";
+            string url = $"{ApiBase}/search?query={q}&limit=20&facets={facets}";
             string json = await _http.GetStringAsync(url);
             using var doc = JsonDocument.Parse(json);
 
@@ -74,7 +75,7 @@ namespace NLauncher
 
             string loaderTag = GetModrinthLoaderTag(loaderName);
             string loadersParam = !string.IsNullOrEmpty(loaderTag) ? $"&loaders=[\"{loaderTag}\"]" : "";
-            string url = $"https://modrinth.com{projectId}/version?game_versions=[\"{mcVersion}\"]{loadersParam}";
+            string url = $"{ApiBase}/project/{projectId}/version?game_versions=[\"{mcVersion}\"]{loadersParam}";
 
             string json = await _http.GetStringAsync(url);
             using var doc = JsonDocument.Parse(json);
