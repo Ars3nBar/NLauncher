@@ -1,4 +1,4 @@
-name: Smart Auto-Release NLauncher
+name: Smart AI Auto-Release NLauncher
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  models: read
 
 jobs:
   build:
@@ -31,11 +32,10 @@ jobs:
         $min = [int]$parts[1]
         $pat = [int]$parts[2]
 
-        # Проверяем, были ли новые файлы или много изменённых строк с прошлого релиза
         $hasPreviousTag = git tag -l $latestTag
         if ($hasPreviousTag) {
           $newFiles = git diff --name-only --diff-filter=A $latestTag HEAD | Where-Object { $_ -match '\.(cs|xaml)$' }
-          $shortstat = git diff --shortstat $latestTag HEAD
+          $shortstat = git diff -w --shortstat $latestTag HEAD -- "*.cs" "*.xaml"
         } else {
           $newFiles = @("init")
           $shortstat = "200 insertions"
@@ -47,10 +47,6 @@ jobs:
 
         $commitMsg = git log -1 --pretty=%B
 
-        # Логика выбора версии:
-        # 1. Если в коммите есть [major] -> +1.0.0
-        # 2. Если добавлены новые .cs/.xaml файлы или изменено > 150 строк (или [minor]) -> +0.1.0
-        # 3. Иначе мелкий патч -> +0.0.1
         if ($commitMsg -match '\[major\]') {
           $maj++; $min = 0; $pat = 0
           $type = "Крупное обновление"
@@ -137,11 +133,71 @@ jobs:
       shell: pwsh
       run: Copy-Item "publish/NLauncher.exe" "publish/NLauncherSetup.exe"
 
+    - name: Upload Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: NLauncherSetup
+        path: publish/NLauncherSetup.exe
+
+    - name: Generate AI Release Notes
+      id: ai_notes
+      if: "!contains(github.event.head_commit.message, '[skip release]')"
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        $latestTag = git describe --tags --abbrev=0 2>$null
+        if ($latestTag) {
+          $commits = git log "$latestTag..HEAD" --pretty=format:"- %s" | Out-String
+          $diff = git diff -w $latestTag HEAD -- "*.cs" "*.xaml" | Select-Object -First 150 | Out-String
+        } else {
+          $commits = git log -n 10 --pretty=format:"- %s" | Out-String
+          $diff = "Первый автоматический релиз"
+        }
+
+        $prompt = @"
+        Ты — разработчик Minecraft-лаунчера NLauncher. Напиши красивый, понятный и живой патчноут на русском языке для нового релиза на основе списка коммитов и фрагмента изменений в коде.
+        Используй структуру с эмодзи:
+        ### ✨ Что нового
+        ### 🛠 Исправления и улучшения
+        Пиши простым языком для игроков, без технических хэшей, ссылок и упоминания коммитов. Если какой-то раздел пустой — не выводи его.
+
+        Коммиты:
+        $commits
+
+        Фрагмент изменений (git diff):
+        $diff
+        "@
+
+        $body = @{
+          model = "gpt-4o-mini"
+          messages = @(
+            @{ role = "user"; content = $prompt }
+          )
+          temperature = 0.5
+        } | ConvertTo-Json -Depth 5
+
+        try {
+          $headers = @{
+            "Authorization" = "Bearer $env:GH_TOKEN"
+            "Content-Type"  = "application/json; charset=utf-8"
+          }
+          $resp = Invoke-RestMethod -Uri "https://azure.com" -Method Post -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+          $notes = $resp.choices[0].message.content
+        } catch {
+          $notes = "### 📋 Список изменений:`n$commits"
+        }
+
+        $delimiter = "EOF_$(Get-Random)"
+        echo "notes<<$delimiter" >> $env:GITHUB_OUTPUT
+        echo "$notes" >> $env:GITHUB_OUTPUT
+        echo "$delimiter" >> $env:GITHUB_OUTPUT
+
     - name: Publish GitHub Release
       if: "!contains(github.event.head_commit.message, '[skip release]')"
       uses: softprops/action-gh-release@v2
       with:
         tag_name: ${{ steps.ver.outputs.tag }}
         name: "NLauncher ${{ steps.ver.outputs.tag }} — ${{ steps.ver.outputs.type }}"
-        generate_release_notes: true
+        body: ${{ steps.ai_notes.outputs.notes }}
         files: publish/NLauncherSetup.exe
