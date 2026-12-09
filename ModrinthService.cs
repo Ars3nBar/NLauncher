@@ -22,7 +22,7 @@ namespace NLauncher
         public ModrinthService()
         {
             _http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            _http.DefaultRequestHeaders.UserAgent.ParseAdd("Ars3nBar/NLauncher/2.3");
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("NLauncher/2.3 (https://github.com/Ars3nBar/NLauncher)");
         }
 
         private static string GetModrinthLoaderTag(string loaderName)
