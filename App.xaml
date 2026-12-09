@@ -1,6 +1,6 @@
 <Application x:Class="NLauncher.App"
-             xmlns="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"
-             xmlns:x="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw=">
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
         <SolidColorBrush x:Key="BgDark" Color="#0D1117"/>
         <SolidColorBrush x:Key="CardDark" Color="#161B22"/>
