@@ -22,17 +22,30 @@ namespace NLauncher
         public ModrinthService()
         {
             _http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            _http.DefaultRequestHeaders.UserAgent.ParseAdd("Ars3nBar/NLauncher/2.2");
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("Ars3nBar/NLauncher/2.3");
         }
 
-        public async Task<List<ModrinthModItem>> SearchModsAsync(string query, string mcVersion, bool isFabric)
+        private static string GetModrinthLoaderTag(string loaderName)
+        {
+            return loaderName switch
+            {
+                "Fabric" => "fabric",
+                "Forge" => "forge",
+                "NeoForge" => "neoforge",
+                "OptiFine (Sodium + Iris)" => "fabric",
+                _ => ""
+            };
+        }
+
+        public async Task<List<ModrinthModItem>> SearchModsAsync(string query, string mcVersion, string loaderName)
         {
             var result = new List<ModrinthModItem>();
-            string loaderFacet = isFabric ? ",[\"categories:fabric\"]" : "";
+            string loaderTag = GetModrinthLoaderTag(loaderName);
+            string loaderFacet = !string.IsNullOrEmpty(loaderTag) ? $",[\"categories:{loaderTag}\"]" : "";
             string facets = Uri.EscapeDataString($"[[\"project_type:mod\"],[\"versions:{mcVersion}\"]{loaderFacet}]");
             string q = Uri.EscapeDataString(query ?? "");
 
-            string url = $"https://api.modrinth.com/v2/search?query={q}&limit=20&facets={facets}";
+            string url = $"https://modrinth.com{q}&limit=20&facets={facets}";
             string json = await _http.GetStringAsync(url);
             using var doc = JsonDocument.Parse(json);
 
@@ -54,23 +67,23 @@ namespace NLauncher
             return result;
         }
 
-        public async Task<string> InstallModWithDependenciesAsync(string projectId, string mcVersion, bool isFabric, string modsDir, HashSet<string>? visited = null)
+        public async Task<string> InstallModWithDependenciesAsync(string projectId, string mcVersion, string loaderName, string modsDir, HashSet<string>? visited = null)
         {
             visited ??= new HashSet<string>();
             if (!visited.Add(projectId)) return "";
 
-            string loadersParam = isFabric ? "&loaders=[\"fabric\"]" : "";
-            string url = $"https://api.modrinth.com/v2/project/{projectId}/version?game_versions=[\"{mcVersion}\"]{loadersParam}";
+            string loaderTag = GetModrinthLoaderTag(loaderName);
+            string loadersParam = !string.IsNullOrEmpty(loaderTag) ? $"&loaders=[\"{loaderTag}\"]" : "";
+            string url = $"https://modrinth.com{projectId}/version?game_versions=[\"{mcVersion}\"]{loadersParam}";
 
             string json = await _http.GetStringAsync(url);
             using var doc = JsonDocument.Parse(json);
 
             if (doc.RootElement.GetArrayLength() == 0)
-                throw new Exception($"Нет подходящей версии мода для {mcVersion}");
+                throw new Exception($"Нет подходящей версии мода для {mcVersion} ({loaderName})");
 
             var latestVersion = doc.RootElement[0];
 
-            // Сначала скачиваем обязательные зависимости (например, Fabric API)
             if (latestVersion.TryGetProperty("dependencies", out var deps))
             {
                 foreach (var dep in deps.EnumerateArray())
@@ -79,13 +92,12 @@ namespace NLauncher
                     string depProjId = dep.TryGetProperty("project_id", out var pid) ? pid.GetString() ?? "" : "";
                     if (depType == "required" && !string.IsNullOrEmpty(depProjId))
                     {
-                        try { await InstallModWithDependenciesAsync(depProjId, mcVersion, isFabric, modsDir, visited); }
+                        try { await InstallModWithDependenciesAsync(depProjId, mcVersion, loaderName, modsDir, visited); }
                         catch { }
                     }
                 }
             }
 
-            // Скачиваем основной .jar файл
             var files = latestVersion.GetProperty("files");
             string fileUrl = "";
             string fileName = "";
@@ -104,7 +116,6 @@ namespace NLauncher
             Directory.CreateDirectory(modsDir);
             string targetPath = Path.Combine(modsDir, fileName);
 
-            // Если мод уже был выключен (.disabled), удаляем старую выключенную копию
             if (File.Exists(targetPath + ".disabled"))
                 File.Delete(targetPath + ".disabled");
 
