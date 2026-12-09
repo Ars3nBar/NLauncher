@@ -9,6 +9,13 @@ namespace NLauncher
     {
         protected override void OnStartup(StartupEventArgs e)
         {
+            DispatcherUnhandledException += (_, args) =>
+            {
+                MessageBox.Show(args.Exception.ToString(), "Ошибка запуска NLauncher", MessageBoxButton.OK, MessageBoxImage.Error);
+                args.Handled = true;
+                Shutdown();
+            };
+
             base.OnStartup(e);
 
             string installDir = Path.Combine(
