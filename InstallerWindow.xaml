@@ -1,6 +1,6 @@
 <Window x:Class="NLauncher.Installer"
-        xmlns="http://microsoft.com"
-        xmlns:x="http://microsoft.com"
+        xmlns="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"
+        xmlns:x="DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw="
         Title="Установка NLauncher" Height="420" Width="620"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
@@ -76,7 +76,6 @@
                 <RowDefinition Height="78"/>
             </Grid.RowDefinitions>
 
-            <!-- Шапка перетаскивания -->
             <Grid Grid.Row="0" Background="Transparent" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20,6,0,0">
                     <Border Width="22" Height="22" CornerRadius="5" Background="{StaticResource AccentGreen}" Margin="0,0,8,0">
@@ -87,7 +86,6 @@
                 <Button Content="✕" Width="32" Height="28" HorizontalAlignment="Right" Margin="0,6,10,0" Background="Transparent" Foreground="{StaticResource TextMuted}" BorderThickness="0" Cursor="Hand" Click="BtnClose_Click"/>
             </Grid>
 
-            <!-- Основной контент -->
             <StackPanel Grid.Row="1" Margin="28,8,28,12">
                 <TextBlock Text="Установка NLauncher" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextMain}"/>
                 <TextBlock Text="Быстрый и лёгкий лаунчер Minecraft с поддержкой модов и всех загрузчиков." FontSize="13" Foreground="{StaticResource TextMuted}" Margin="0,4,0,18"/>
@@ -111,7 +109,6 @@
                 </Border>
             </StackPanel>
 
-            <!-- Нижняя панель с прогрессом -->
             <Border Grid.Row="2" Background="#16191E" CornerRadius="0,0,14,14" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="24,14">
                 <Grid>
                     <Grid.ColumnDefinitions>
