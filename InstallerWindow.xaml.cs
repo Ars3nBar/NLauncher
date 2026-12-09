@@ -11,11 +11,13 @@ namespace NLauncher
     public partial class InstallerWindow : Window
     {
         private readonly bool _isUninstall;
+        private readonly bool _isSilent;
 
-        public InstallerWindow(bool isUninstall = false)
+        public InstallerWindow(bool isUninstall = false, bool isSilent = false)
         {
             InitializeComponent();
             _isUninstall = isUninstall;
+            _isSilent = isSilent;
 
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             TxtInstallPath.Text = Path.Combine(localAppData, "NLauncher");
@@ -26,6 +28,11 @@ namespace NLauncher
                 TxtInstallStatus.Text = "Готов к удалению NLauncher";
                 ChkCreateShortcut.Visibility = Visibility.Collapsed;
                 ChkLaunchAfter.Visibility = Visibility.Collapsed;
+            }
+
+            if (_isSilent)
+            {
+                Loaded += async (_, _) => await RunInstallOrUninstallAsync();
             }
         }
 
@@ -51,6 +58,11 @@ namespace NLauncher
         }
 
         private async void BtnInstall_Click(object sender, RoutedEventArgs e)
+        {
+            await RunInstallOrUninstallAsync();
+        }
+
+        private async Task RunInstallOrUninstallAsync()
         {
             BtnInstall.IsEnabled = false;
             BtnBrowse.IsEnabled = false;
@@ -102,7 +114,7 @@ namespace NLauncher
 
                 ProgressInstall.Value = 75;
 
-                if (ChkCreateShortcut.IsChecked == true)
+                if (ChkCreateShortcut.IsChecked == true && !_isSilent)
                 {
                     TxtInstallStatus.Text = "Создание ярлыка...";
                     CreateDesktopShortcut(targetExe);
@@ -112,7 +124,7 @@ namespace NLauncher
                 TxtInstallStatus.Text = "Установка завершена!";
                 await Task.Delay(500);
 
-                if (ChkLaunchAfter.IsChecked == true && File.Exists(targetExe))
+                if ((ChkLaunchAfter.IsChecked == true || _isSilent) && File.Exists(targetExe))
                 {
                     Process.Start(new ProcessStartInfo { FileName = targetExe, UseShellExecute = true });
                 }
