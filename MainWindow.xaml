@@ -131,6 +131,7 @@
                     </StackPanel>
 
                     <StackPanel DockPanel.Dock="Bottom" Margin="14,0,14,18">
+                        <Button x:Name="BtnCheckUpdates" Content="🔄 Проверить обновления" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,0,8" Click="BtnCheckUpdates_Click"/>
                         <Button x:Name="BtnOpenFolder" Content="📁 Папка игры" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,0,8"/>
                         <TextBlock x:Name="TxtJavaStatus" Text="Java: Проверка..." FontSize="11" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
                     </StackPanel>
@@ -143,6 +144,7 @@
                     </StackPanel>
                 </DockPanel>
             </Border>
+
             <Grid Grid.Column="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="42"/>
