@@ -26,7 +26,13 @@ namespace NLauncher
         public string Username { get; set; } = "Player";
         public string SelectedVersion { get; set; } = "1.21.1";
         public string SelectedLoader { get; set; } = "Fabric";
+        public string ServerAddress { get; set; } = "play.mirtime.ru";
+        public string AccentHex { get; set; } = "#00D2B8";
+        public string AccentHoverHex { get; set; } = "#00B59E";
         public int RamMb { get; set; } = 4096;
+        public int WindowWidth { get; set; } = 1280;
+        public int WindowHeight { get; set; } = 720;
+        public string JvmArgs { get; set; } = "-XX:+UseG1GC";
         public bool ShowSnapshots { get; set; } = false;
         public bool AutoFabricApi { get; set; } = true;
         public bool CloseOnLaunch { get; set; } = true;
@@ -131,7 +137,11 @@ namespace NLauncher
                 _settings.Username = string.IsNullOrWhiteSpace(TxtUsername.Text) ? "Player" : TxtUsername.Text.Trim();
                 if (CmbVersion.SelectedItem is string ver) _settings.SelectedVersion = ver;
                 _settings.SelectedLoader = GetSelectedLoader();
+                _settings.ServerAddress = TxtServerAddress.Text.Trim();
                 _settings.RamMb = (int)SliderRam.Value;
+                if (int.TryParse(TxtResWidth.Text, out int w) && w >= 640) _settings.WindowWidth = w;
+                if (int.TryParse(TxtResHeight.Text, out int h) && h >= 480) _settings.WindowHeight = h;
+                _settings.JvmArgs = TxtJvmArgs.Text.Trim();
                 _settings.ShowSnapshots = ChkShowSnapshots.IsChecked == true;
                 _settings.AutoFabricApi = ChkAutoFabricApi.IsChecked == true;
                 _settings.CloseOnLaunch = ChkCloseOnLaunch.IsChecked == true;
@@ -145,11 +155,17 @@ namespace NLauncher
         private void ApplySettingsToUi()
         {
             TxtUsername.Text = _settings.Username;
+            TxtServerAddress.Text = _settings.ServerAddress;
             SliderRam.Value = _settings.RamMb;
             TxtRamValue.Text = $"{_settings.RamMb} МБ";
+            TxtResWidth.Text = _settings.WindowWidth.ToString();
+            TxtResHeight.Text = _settings.WindowHeight.ToString();
+            TxtJvmArgs.Text = _settings.JvmArgs;
             ChkShowSnapshots.IsChecked = _settings.ShowSnapshots;
             ChkAutoFabricApi.IsChecked = _settings.AutoFabricApi;
             ChkCloseOnLaunch.IsChecked = _settings.CloseOnLaunch;
+
+            ApplyThemeColors(_settings.AccentHex, _settings.AccentHoverHex);
 
             foreach (ComboBoxItem item in CmbLoader.Items)
             {
@@ -161,11 +177,35 @@ namespace NLauncher
             }
         }
 
+        private void ApplyThemeColors(string accentHex, string hoverHex)
+        {
+            try
+            {
+                Resources["AccentBrush"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(accentHex));
+                Resources["AccentHoverBrush"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hoverHex));
+                _settings.AccentHex = accentHex;
+                _settings.AccentHoverHex = hoverHex;
+            }
+            catch { }
+        }
+
+        private void BtnThemeColor_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string tag)
+            {
+                var parts = tag.Split('|');
+                if (parts.Length == 2)
+                {
+                    ApplyThemeColors(parts[0], parts[1]);
+                    SaveSettings();
+                }
+            }
+        }
+
         private string GetSelectedLoader()
         {
             return (CmbLoader.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Fabric";
         }
-
         private async Task LoadMinecraftVersionsAsync()
         {
             try
@@ -280,7 +320,12 @@ namespace NLauncher
             PopulateVersionsComboBox();
             SaveSettings();
         }
-        private async void BtnPlay_Click(object sender, RoutedEventArgs e)
+
+        private async void BtnPlay_Click(object sender, RoutedEventArgs e) => await LaunchGameAsync(connectToServer: false);
+
+        private async void BtnPlayServer_Click(object sender, RoutedEventArgs e) => await LaunchGameAsync(connectToServer: true);
+
+        private async Task LaunchGameAsync(bool connectToServer)
         {
             if (CmbVersion.SelectedItem is not string mcVersion)
             {
@@ -305,11 +350,31 @@ namespace NLauncher
                     MaximumRamMb = ramMb,
                     MinimumRamMb = Math.Min(1024, ramMb),
                     Session = MSession.CreateOfflineSession(username),
-                    VersionType = "NLauncher"
+                    VersionType = "NLauncher",
+                    ScreenWidth = _settings.WindowWidth,
+                    ScreenHeight = _settings.WindowHeight
                 };
 
+                if (!string.IsNullOrWhiteSpace(_settings.JvmArgs))
+                {
+                    launchOption.ExtraJvmArguments = _settings.JvmArgs
+                        .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(arg => new MArgument(arg))
+                        .ToArray();
+                }
+
+                if (connectToServer && !string.IsNullOrWhiteSpace(_settings.ServerAddress))
+                {
+                    var parts = _settings.ServerAddress.Split(':');
+                    launchOption.ServerIp = parts[0];
+                    if (parts.Length > 1 && int.TryParse(parts[1], out int port))
+                    {
+                        launchOption.ServerPort = port;
+                    }
+                }
+
                 var process = await _launcher.BuildProcessAsync(versionToLaunch, launchOption);
-                TxtStatus.Text = "Запуск Minecraft...";
+                TxtStatus.Text = connectToServer ? $"Вход на {_settings.ServerAddress}..." : "Запуск Minecraft...";
                 ProgressBar.Value = 100;
                 TxtPercent.Text = "100%";
 
@@ -333,11 +398,13 @@ namespace NLauncher
                 SetUiBusy(false);
             }
         }
-
         private async Task<string> PrepareLoaderAsync(string mcVersion, string loader)
         {
             string modsDir = Path.Combine(_mcPath.BasePath, "mods");
             Directory.CreateDirectory(modsDir);
+
+            TxtStatus.Text = $"Проверка базовых файлов {mcVersion}...";
+            await _launcher.InstallAsync(mcVersion);
 
             if (loader == "Vanilla")
             {
@@ -398,6 +465,7 @@ namespace NLauncher
         private void SetUiBusy(bool busy)
         {
             BtnPlay.IsEnabled = !busy;
+            BtnPlayServer.IsEnabled = !busy;
             CmbVersion.IsEnabled = !busy;
             CmbLoader.IsEnabled = !busy;
             if (!busy)
@@ -406,6 +474,7 @@ namespace NLauncher
                 TxtPercent.Text = "0%";
             }
         }
+
         private async void BtnSearchMods_Click(object sender, RoutedEventArgs e) => await SearchModsAsync();
 
         private async void TxtModSearch_KeyDown(object sender, KeyEventArgs e)
