@@ -2,33 +2,49 @@ name: Build & Auto Release
 
 on:
   push:
-    tags:
-      - 'v*' # Сработает автоматически при пуше любого тега вида v2.4.0, v2.5.1 и т.д.
+    branches:
+      - main # Запускается при каждом обычном коммите в main (кружок появится сразу)
+    paths-ignore:
+      - 'README.md' # Не тратить сборки, если правишь только описание
 
 permissions:
-  contents: write # Обязательно для создания релизов и загрузки файлов
+  contents: write # Обязательно для создания тегов, релизов и загрузки .exe
 
 jobs:
   build-and-release:
     runs-on: windows-latest
 
     steps:
-      - name: Скачивание кода
+      - name: Скачивание репозитория со всеми тегами
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Нужно для корректной генерации списка изменений (Changelog)
+          fetch-depth: 0
+
+      - name: Автоматический расчёт следующей версии
+        id: version_step
+        shell: pwsh
+        run: |
+          # Ищем последний тег вида vX.Y.Z
+          $lastTag = git describe --tags --abbrev=0 --match "v*" 2>$null
+          if (-not $lastTag) {
+            $newVersion = "2.4.1"
+          } else {
+            $clean = $lastTag -replace '^v', ''
+            $parts = $clean.Split('.')
+            $major = [int]$parts[0]
+            $minor = [int]$parts[1]
+            $patch = [int]$parts[2] + 1
+            $newVersion = "$major.$minor.$patch"
+          }
+          $newTag = "v$newVersion"
+          echo "VERSION=$newVersion" >> $env:GITHUB_OUTPUT
+          echo "TAG=$newTag" >> $env:GITHUB_OUTPUT
+          Write-Host "Новая версия: $newTag"
 
       - name: Установка .NET 8
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-
-      - name: Получение номера версии из тега
-        id: get_version
-        shell: pwsh
-        run: |
-          $version = "${{ github.ref_name }}" -replace '^v', ''
-          echo "VERSION=$version" >> $env:GITHUB_OUTPUT
 
       - name: Сборка NLauncher (Single File .exe)
         run: >
@@ -40,20 +56,21 @@ jobs:
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:DebugType=None
           -p:DebugSymbols=false
-          -p:Version=${{ steps.get_version.outputs.VERSION }}
+          -p:Version=${{ steps.version_step.outputs.VERSION }}
           -o publish
 
-      - name: Переименование файла под версию
+      - name: Переименование .exe с номером версии
         shell: pwsh
         run: |
-          Move-Item -Path "publish/NLauncher.exe" -Destination "publish/NLauncher-v${{ steps.get_version.outputs.VERSION }}-win-x64.exe"
+          Move-Item -Path "publish/NLauncher.exe" -Destination "publish/NLauncher-${{ steps.version_step.outputs.TAG }}-win-x64.exe"
 
-      - name: Создание GitHub Release с авто-ченджлогом
+      - name: Создание тега и GitHub Release с авто-ченджлогом
         uses: softprops/action-gh-release@v2
         with:
-          name: "🚀 NLauncher ${{ github.ref_name }}"
-          generate_release_notes: true # Автоматически соберет красивый список коммитов и PR
+          tag_name: ${{ steps.version_step.outputs.TAG }}
+          name: "🚀 NLauncher ${{ steps.version_step.outputs.TAG }}"
+          generate_release_notes: true
           draft: false
           prerelease: false
           files: |
-            publish/NLauncher-v${{ steps.get_version.outputs.VERSION }}-win-x64.exe
+            publish/NLauncher-${{ steps.version_step.outputs.TAG }}-win-x64.exe
