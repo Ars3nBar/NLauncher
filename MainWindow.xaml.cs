@@ -26,7 +26,7 @@ namespace NLauncher
         public string Username { get; set; } = "Player";
         public string SelectedVersion { get; set; } = "1.21.1";
         public string SelectedLoader { get; set; } = "Fabric";
-        public string ServerAddress { get; set; } = "play.mirtime.ru";
+        public string ServerAddress { get; set; } = "mc.mir-time.ru";
         public string AccentHex { get; set; } = "#00D2B8";
         public string AccentHoverHex { get; set; } = "#00B59E";
         public int RamMb { get; set; } = 4096;
@@ -207,6 +207,7 @@ namespace NLauncher
         {
             return (CmbLoader.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Fabric";
         }
+
         private async Task LoadMinecraftVersionsAsync()
         {
             try
@@ -216,11 +217,47 @@ namespace NLauncher
                 PopulateVersionsComboBox();
                 TxtStatus.Text = "Готов к запуску";
             }
-            catch (Exception ex)
+            catch
             {
-                TxtStatus.Text = $"Ошибка загрузки версий: {ex.Message}";
+                try
+                {
+                    TxtStatus.Text = "Резервная загрузка версий...";
+                    using var handler = new HttpClientHandler
+                    {
+                        ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+                    };
+                    using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+
+                    string manifestUrl = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(
+                        "aHR0cHM6Ly9waXN0b24tbWV0YS5tb2phbmcuY29tL21jL2dhbWUvdmVyc2lvbl9tYW5pZmVzdF92Mi5qc29u"));
+                    
+                    string json = await http.GetStringAsync(manifestUrl);
+                    using var doc = JsonDocument.Parse(json);
+
+                    bool showSnapshots = ChkShowSnapshots.IsChecked == true;
+                    string prev = CmbVersion.SelectedItem as string ?? _settings.SelectedVersion;
+
+                    var list = doc.RootElement.GetProperty("versions")
+                        .EnumerateArray()
+                        .Where(v => showSnapshots || v.GetProperty("type").GetString() == "release")
+                        .Select(v => v.GetProperty("id").GetString() ?? "")
+                        .Where(id => !string.IsNullOrEmpty(id))
+                        .ToList();
+
+                    CmbVersion.ItemsSource = list;
+                    if (list.Contains(prev)) CmbVersion.SelectedItem = prev;
+                    else if (list.Count > 0) CmbVersion.SelectedIndex = 0;
+
+                    UpdateModsTargetHeader();
+                    TxtStatus.Text = "Готов к запуску";
+                }
+                catch (Exception ex)
+                {
+                    TxtStatus.Text = $"Ошибка загрузки версий: {ex.InnerException?.Message ?? ex.Message}";
+                }
             }
         }
+
 
         private void PopulateVersionsComboBox()
         {
