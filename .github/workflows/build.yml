@@ -3,12 +3,12 @@ name: Build & Auto Release
 on:
   push:
     branches:
-      - main # Запускается при каждом обычном коммите в main (кружок появится сразу)
+      - main
     paths-ignore:
-      - 'README.md' # Не тратить сборки, если правишь только описание
+      - 'README.md'
 
 permissions:
-  contents: write # Обязательно для создания тегов, релизов и загрузки .exe
+  contents: write
 
 jobs:
   build-and-release:
@@ -24,7 +24,6 @@ jobs:
         id: version_step
         shell: pwsh
         run: |
-          # Ищем последний тег вида vX.Y.Z
           $lastTag = git describe --tags --abbrev=0 --match "v*" 2>$null
           if (-not $lastTag) {
             $newVersion = "2.4.1"
@@ -45,6 +44,41 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+
+      - name: Конвертация Без имени.png в icon.ico
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $pngPath = "Без имени.png"
+          $icoPath = "icon.ico"
+          $bmp = [System.Drawing.Bitmap]::FromFile((Resolve-Path $pngPath))
+          $resized = New-Object System.Drawing.Bitmap($bmp, 256, 256)
+          $stream = [System.IO.File]::Create($icoPath)
+          $writer = New-Object System.IO.BinaryWriter($stream)
+
+          $writer.Write([uint16]0)
+          $writer.Write([uint16]1)
+          $writer.Write([uint16]1)
+
+          $ms = New-Object System.IO.MemoryStream
+          $resized.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+          $pngBytes = $ms.ToArray()
+
+          $writer.Write([byte]0)
+          $writer.Write([byte]0)
+          $writer.Write([byte]0)
+          $writer.Write([byte]0)
+          $writer.Write([uint16]1)
+          $writer.Write([uint16]32)
+          $writer.Write([uint32]$pngBytes.Length)
+          $writer.Write([uint32]22)
+
+          $writer.Write($pngBytes)
+          $writer.Close()
+          $stream.Close()
+          $bmp.Dispose()
+          $resized.Dispose()
+          Write-Host "icon.ico успешно создан из Без имени.png!"
 
       - name: Сборка NLauncher (Single File .exe)
         run: >
