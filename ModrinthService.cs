@@ -70,7 +70,7 @@ namespace NLauncher
 
         public async Task<string> InstallModWithDependenciesAsync(string projectId, string mcVersion, string loaderName, string modsDir, HashSet<string>? visited = null)
         {
-            visited ?= new HashSet<string>();
+            visited ??= new HashSet<string>();
             if (!visited.Add(projectId)) return "";
 
             string loaderTag = GetModrinthLoaderTag(loaderName);
@@ -81,7 +81,7 @@ namespace NLauncher
             using var doc = JsonDocument.Parse(json);
 
             if (doc.RootElement.GetArrayLength() == 0)
-                throw new Exception($"̝ет подходящей версии мода для {mcVersion} ({loaderName})");
+                throw new Exception($"Нет подходящей версии мода для {mcVersion} ({loaderName})");
 
             var latestVersion = doc.RootElement[0];
 
@@ -93,7 +93,7 @@ namespace NLauncher
                     string depProjId = dep.TryGetProperty("project_id", out var pid) ? pid.GetString() ?? "" : "";
                     if (depType == "required" && !string.IsNullOrEmpty(depProjId))
                     {
-                        try { await InstallModWithDependenciesAsync(depProjId,  mcVersion, loaderName, modsDir, visited); }
+                        try { await InstallModWithDependenciesAsync(depProjId, mcVersion, loaderName, modsDir, visited); }
                         catch { }
                     }
                 }
