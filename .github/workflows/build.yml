@@ -1,203 +1,59 @@
-name: Smart AI Auto-Release NLauncher
+name: Build & Auto Release
 
 on:
   push:
-    branches: [ "main" ]
-  workflow_dispatch:
+    tags:
+      - 'v*' # Сработает автоматически при пуше любого тега вида v2.4.0, v2.5.1 и т.д.
 
 permissions:
-  contents: write
-  models: read
+  contents: write # Обязательно для создания релизов и загрузки файлов
 
 jobs:
-  build:
+  build-and-release:
     runs-on: windows-latest
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
+      - name: Скачивание кода
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Нужно для корректной генерации списка изменений (Changelog)
 
-    - name: Auto-Detect Version Bump
-      id: ver
-      shell: pwsh
-      run: |
-        $latestTag = git describe --tags --abbrev=0 2>$null
-        if (-not $latestTag) { $latestTag = "v2.0.0" }
-        
-        $clean = $latestTag.TrimStart('v', 'V')
-        $parts = $clean.Split('.')
-        $maj = [int]$parts[0]
-        $min = [int]$parts[1]
-        $pat = [int]$parts[2]
+      - name: Установка .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
 
-        $hasPreviousTag = git tag -l $latestTag
-        if ($hasPreviousTag) {
-          $newFiles = git diff --name-only --diff-filter=A $latestTag HEAD | Where-Object { $_ -match '\.(cs|xaml)$' }
-          $shortstat = git diff -w --shortstat $latestTag HEAD -- "*.cs" "*.xaml"
-        } else {
-          $newFiles = @("init")
-          $shortstat = "200 insertions"
-        }
+      - name: Получение номера версии из тега
+        id: get_version
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}" -replace '^v', ''
+          echo "VERSION=$version" >> $env:GITHUB_OUTPUT
 
-        $changedLines = 0
-        if ($shortstat -match '(\d+) insertion') { $changedLines += [int]$matches[1] }
-        if ($shortstat -match '(\d+) deletion') { $changedLines += [int]$matches[1] }
+      - name: Сборка NLauncher (Single File .exe)
+        run: >
+          dotnet publish NLauncher.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=None
+          -p:DebugSymbols=false
+          -p:Version=${{ steps.get_version.outputs.VERSION }}
+          -o publish
 
-        $commitMsg = git log -1 --pretty=%B
+      - name: Переименование файла под версию
+        shell: pwsh
+        run: |
+          Move-Item -Path "publish/NLauncher.exe" -Destination "publish/NLauncher-v${{ steps.get_version.outputs.VERSION }}-win-x64.exe"
 
-        if ($commitMsg -match '\[major\]') {
-          $maj++; $min = 0; $pat = 0
-          $type = "Крупное обновление"
-        } elseif ($newFiles.Count -gt 0 -or $changedLines -gt 150 -or $commitMsg -match '\[minor\]') {
-          $min++; $pat = 0
-          $type = "Новые функции"
-        } else {
-          $pat++
-          $type = "Исправления и улучшения"
-        }
-
-        $version = "$maj.$min.$pat"
-        echo "version=$version" >> $env:GITHUB_OUTPUT
-        echo "tag=v$version" >> $env:GITHUB_OUTPUT
-        echo "type=$type" >> $env:GITHUB_OUTPUT
-        echo "Вычислена версия: v$version ($type, строк изменено: $changedLines, новых файлов: $($newFiles.Count))"
-
-    - name: Generate NLauncher Icon (icon.ico)
-      shell: pwsh
-      run: |
-        Add-Type -AssemblyName System.Drawing
-        $bmp = New-Object System.Drawing.Bitmap(256, 256)
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-
-        $rect = New-Object System.Drawing.Rectangle(12, 12, 232, 232)
-        $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, [System.Drawing.Color]::FromArgb(13, 17, 23), [System.Drawing.Color]::FromArgb(22, 33, 46), 45)
-        $g.FillEllipse($brush, $rect)
-
-        $penBorder = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(0, 229, 255), 10)
-        $g.DrawEllipse($penBorder, $rect)
-
-        $font = New-Object System.Drawing.Font("Segoe UI", 125, [System.Drawing.FontStyle]::Bold)
-        $glowBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(80, 0, 229, 255))
-        $mainBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0, 229, 255))
-        $g.DrawString("N", $font, $glowBrush, 56, 36)
-        $g.DrawString("N", $font, $mainBrush, 52, 32)
-        $g.Dispose()
-
-        $msPng = New-Object System.IO.MemoryStream
-        $bmp.Save($msPng, [System.Drawing.Imaging.ImageFormat]::Png)
-        $pngBytes = $msPng.ToArray()
-
-        $fs = [System.IO.File]::Create("icon.ico")
-        $bw = New-Object System.IO.BinaryWriter($fs)
-        $bw.Write([uint16]0)
-        $bw.Write([uint16]1)
-        $bw.Write([uint16]1)
-        $bw.Write([byte]0)
-        $bw.Write([byte]0)
-        $bw.Write([byte]0)
-        $bw.Write([byte]0)
-        $bw.Write([uint16]1)
-        $bw.Write([uint16]32)
-        $bw.Write([uint32]$pngBytes.Length)
-        $bw.Write([uint32]22)
-        $bw.Write($pngBytes)
-        $bw.Close()
-        $fs.Close()
-
-    - name: Decode Base64 XML namespaces
-      shell: pwsh
-      run: |
-        $enc = [System.Text.Encoding]::UTF8
-        $s1 = $enc.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"))
-        $s2 = $enc.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw="))
-
-        Get-ChildItem -Include *.xaml -Recurse | ForEach-Object {
-            $c = Get-Content $_.FullName -Raw
-            $c = $c.Replace("DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u", $s1)
-            $c = $c.Replace("DECODE_BASE64:aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw=", $s2)
-            Set-Content $_.FullName $c -NoNewline
-        }
-
-    - name: Setup .NET 8
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '8.0.x'
-
-    - name: Publish Self-Contained SingleFile
-      run: dotnet publish NLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }} -o publish
-
-    - name: Rename to NLauncherSetup.exe
-      shell: pwsh
-      run: Copy-Item "publish/NLauncher.exe" "publish/NLauncherSetup.exe"
-
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: NLauncherSetup
-        path: publish/NLauncherSetup.exe
-
-    - name: Generate AI Release Notes
-      id: ai_notes
-      if: "!contains(github.event.head_commit.message, '[skip release]')"
-      shell: pwsh
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        $latestTag = git describe --tags --abbrev=0 2>$null
-        if ($latestTag) {
-          $commits = git log "$latestTag..HEAD" --pretty=format:"- %s" | Out-String
-          $diff = git diff -w $latestTag HEAD -- "*.cs" "*.xaml" | Select-Object -First 150 | Out-String
-        } else {
-          $commits = git log -n 10 --pretty=format:"- %s" | Out-String
-          $diff = "Первый автоматический релиз"
-        }
-
-        $prompt = @"
-        Ты — разработчик Minecraft-лаунчера NLauncher. Напиши красивый, понятный и живой патчноут на русском языке для нового релиза на основе списка коммитов и фрагмента изменений в коде.
-        Используй структуру с эмодзи:
-        ### ✨ Что нового
-        ### 🛠 Исправления и улучшения
-        Пиши простым языком для игроков, без технических хэшей, ссылок и упоминания коммитов. Если какой-то раздел пустой — не выводи его.
-
-        Коммиты:
-        $commits
-
-        Фрагмент изменений (git diff):
-        $diff
-        "@
-
-        $body = @{
-          model = "gpt-4o-mini"
-          messages = @(
-            @{ role = "user"; content = $prompt }
-          )
-          temperature = 0.5
-        } | ConvertTo-Json -Depth 5
-
-        try {
-          $headers = @{
-            "Authorization" = "Bearer $env:GH_TOKEN"
-            "Content-Type"  = "application/json; charset=utf-8"
-          }
-          $resp = Invoke-RestMethod -Uri "https://azure.com" -Method Post -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
-          $notes = $resp.choices[0].message.content
-        } catch {
-          $notes = "### 📋 Список изменений:`n$commits"
-        }
-
-        $delimiter = "EOF_$(Get-Random)"
-        echo "notes<<$delimiter" >> $env:GITHUB_OUTPUT
-        echo "$notes" >> $env:GITHUB_OUTPUT
-        echo "$delimiter" >> $env:GITHUB_OUTPUT
-
-    - name: Publish GitHub Release
-      if: "!contains(github.event.head_commit.message, '[skip release]')"
-      uses: softprops/action-gh-release@v2
-      with:
-        tag_name: ${{ steps.ver.outputs.tag }}
-        name: "NLauncher ${{ steps.ver.outputs.tag }} — ${{ steps.ver.outputs.type }}"
-        body: ${{ steps.ai_notes.outputs.notes }}
-        files: publish/NLauncherSetup.exe
+      - name: Создание GitHub Release с авто-ченджлогом
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "🚀 NLauncher ${{ github.ref_name }}"
+          generate_release_notes: true # Автоматически соберет красивый список коммитов и PR
+          draft: false
+          prerelease: false
+          files: |
+            publish/NLauncher-v${{ steps.get_version.outputs.VERSION }}-win-x64.exe
