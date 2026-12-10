@@ -18,7 +18,7 @@ namespace NLauncher
     public class ModrinthService
     {
         private readonly HttpClient _http;
-        private static readonly string ApiBase = "https://" + "https://modrinth.com" + "/v2";
+        private static readonly string ApiBase = "https://api.modrinth.com/v2";
 
         public ModrinthService()
         {
@@ -43,7 +43,7 @@ namespace NLauncher
             var result = new List<ModrinthModItem>();
             string loaderTag = GetModrinthLoaderTag(loaderName);
             string loaderFacet = !string.IsNullOrEmpty(loaderTag) ? $",[\"categories:{loaderTag}\"]" : "";
-            string facets = Uri.EscapeDataString($"[[\"project_type:mod\"],[\"versions:{mcVersion}\"]{loaderFacet}]");
+            string facets = Uri.EscapeDataString("[[\"project_type:mod\"],[\"versions:{mcVersion}\"]{loaderFacet}]");
             string q = Uri.EscapeDataString(query ?? "");
 
             string url = $"{ApiBase}/search?query={q}&limit=20&facets={facets}";
@@ -62,7 +62,7 @@ namespace NLauncher
                     ProjectId = hit.GetProperty("project_id").GetString() ?? "",
                     Title = hit.GetProperty("title").GetString() ?? "",
                     Description = hit.GetProperty("description").GetString() ?? "",
-                    DownloadsText = $"⬇ {dlText}"
+                    DownloadsText = $"⬇${dlText}"
                 });
             }
             return result;
@@ -70,7 +70,7 @@ namespace NLauncher
 
         public async Task<string> InstallModWithDependenciesAsync(string projectId, string mcVersion, string loaderName, string modsDir, HashSet<string>? visited = null)
         {
-            visited ??= new HashSet<string>();
+            visited ?= new HashSet<string>();
             if (!visited.Add(projectId)) return "";
 
             string loaderTag = GetModrinthLoaderTag(loaderName);
@@ -81,7 +81,7 @@ namespace NLauncher
             using var doc = JsonDocument.Parse(json);
 
             if (doc.RootElement.GetArrayLength() == 0)
-                throw new Exception($"Нет подходящей версии мода для {mcVersion} ({loaderName})");
+                throw new Exception($"̝ет подходящей версии мода для {mcVersion} ({loaderName})");
 
             var latestVersion = doc.RootElement[0];
 
@@ -93,7 +93,7 @@ namespace NLauncher
                     string depProjId = dep.TryGetProperty("project_id", out var pid) ? pid.GetString() ?? "" : "";
                     if (depType == "required" && !string.IsNullOrEmpty(depProjId))
                     {
-                        try { await InstallModWithDependenciesAsync(depProjId, mcVersion, loaderName, modsDir, visited); }
+                        try { await InstallModWithDependenciesAsync(depProjId,  mcVersion, loaderName, modsDir, visited); }
                         catch { }
                     }
                 }
